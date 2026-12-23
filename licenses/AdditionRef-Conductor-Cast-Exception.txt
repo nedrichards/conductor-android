@@ -1,0 +1,25 @@
+Conductor Google Cast linking exception
+Additional permission under GNU GPL version 3 section 7
+
+The copyright holders applying this notice grant you permission to link or
+combine their covered portions of Conductor with the following unmodified
+Google Play services client components and to convey the resulting combination
+under GNU GPL version 3 and this additional permission, subject to the separate
+terms applicable to those components.
+
+  com.google.android.gms:play-services-cast-framework:22.3.1
+  com.google.android.gms:play-services-cast:22.3.1
+  com.google.android.gms:play-services-base:18.7.2
+  com.google.android.gms:play-services-basement:18.9.0
+  com.google.android.gms:play-services-flags:18.1.0
+  com.google.android.gms:play-services-tasks:18.3.2
+
+When conveying a non-source form of this combination, provide the Corresponding
+Source required by the GPL for the covered work. This permission excludes the
+identified Google components from Conductor's Corresponding Source requirement
+to the extent it would otherwise require their source. All other GPL requirements
+and third-party licence obligations continue to apply. Distribution of the
+identified components requires authorisation under their own terms.
+
+You may remove this additional permission from your modified version under
+GNU GPL version 3 section 7.

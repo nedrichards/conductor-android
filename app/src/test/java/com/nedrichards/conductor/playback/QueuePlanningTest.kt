@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-Conductor-Cast-Exception
+// See COPYING and licenses/AdditionRef-Conductor-Cast-Exception.txt.
+package com.nedrichards.conductor.playback
+
+import com.nedrichards.conductor.domain.ConductorException
+import com.nedrichards.conductor.domain.Issue
+import com.nedrichards.conductor.domain.QueueEntry
+import com.nedrichards.conductor.domain.Track
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QueuePlanningTest {
+    @Test
+    fun `batches retain every occurrence of 1 100 and 1000 tracks within budget`() {
+        for (size in listOf(1, 100, 1000)) {
+            val occurrences = (1..size).toList()
+            val bytes = encodedStringBound("♫🎻\\\"".repeat(100)) + 512
+            val batches = castBatches(occurrences) { bytes }
+            assertEquals(occurrences, batches.flatten())
+            assertTrue(batches.all { it.size * bytes <= CAST_MESSAGE_BUDGET && it.size <= 40 })
+        }
+    }
+
+    @Test
+    fun `simulated receiver shows how startup wait scales with acknowledged batches`() = runTest {
+        for ((size, expectedBatches) in listOf(100 to 3, 1_000 to 25)) {
+            val entries = List(size) { index -> "music item $index" }
+            val batches = castBatches(entries) { title -> 880 + encodedStringBound(title) }
+            val start = testScheduler.currentTime
+            val receiverQueue = mutableListOf<String>()
+            for (batch in batches) {
+                delay(45)
+                receiverQueue += batch
+            }
+            val beforePlay = testScheduler.currentTime - start
+            // Model the separate Play command acknowledgement. A real receiver's audio path is outside this test.
+            delay(45)
+            assertEquals(expectedBatches, batches.size)
+            assertEquals(entries, receiverQueue)
+            assertEquals(expectedBatches * 45L, beforePlay)
+            println("Simulated Cast: $size tracks, ${batches.size} queue messages, " +
+                "$beforePlay ms until Play can be sent, ${testScheduler.currentTime - start} ms until Play acknowledgement")
+        }
+    }
+
+    @Test
+    fun `payload accounts for escaping supplementary letters and URLs`() {
+        assertEquals(2 + 6 + 12 + 2 + 2, encodedStringBound("線🎻\\\""))
+        val url = "http://example.invalid/audio?api_key=" + "%2B".repeat(500)
+        val longStrings = List(1000) { "$url&index=$it" }
+        val batches = castBatches(longStrings, ::encodedStringBound)
+        assertEquals(longStrings, batches.flatten())
+        assertTrue(batches.all { batch -> batch.sumOf(::encodedStringBound) <= CAST_MESSAGE_BUDGET })
+        val error = assertThrows(ConductorException::class.java) {
+            castBatches(listOf("雪".repeat(CAST_MESSAGE_BUDGET)), ::encodedStringBound)
+        }
+        assertEquals(Issue.QUEUE_LIMIT, error.issue)
+    }
+
+    @Test
+    fun `acknowledgement includes exact order of existing and appended receiver IDs`() {
+        val previous = listOf(1, 3, 2)
+        assertEquals(listOf(4, 5), insertionIds(previous, listOf(1, 3, 4, 5, 2), 2, 2))
+        assertEquals(listOf(4), insertionIds(previous, previous + 4, null, 1))
+        assertNull(insertionIds(previous, listOf(1, 2, 4, 5, 3), 2, 2))
+        assertNull(insertionIds(previous, listOf(1, 3, 1, 1, 2), 2, 2))
+        assertNull(insertionIds(previous, previous, null, 1))
+    }
+
+    @Test
+    fun `same track keeps independent queue occurrences on shuffle or move`() {
+        val track = Track("track", "Prelude")
+        val original = (1..20).map { QueueEntry(it.toString(), track) }
+        val (shuffled, index) = shuffledSelection(original, 5, shuffle = true)
+        assertEquals(0, index)
+        assertEquals(original.toSet(), shuffled.toSet())
+        assertEquals(original[3], original.moved(3, 5)[5])
+        assertEquals(original, shuffledSelection(original, 5, shuffle = false).first)
+    }
+}

@@ -1,0 +1,53 @@
+# Conductor
+
+Conductor finds and queues music from Jellyfin on Google Cast speakers, groups and displays. The speaker plays directly from Jellyfin and owns its active queue. You can also explicitly choose **This phone**.
+
+Use the **Search** tab to find songs, albums, artists and playlists together. In **Library**, use the search button to narrow the current list. In Artists and Albums, **Jump to letter** loads that letter from Jellyfin and **All titles** returns to the full list.
+
+## Connect to Jellyfin
+
+Use an ordinary Jellyfin account with access to a music library. Enter a server address on your LAN, including a port and any Jellyfin base path. Android 17 asks for nearby-device access before Conductor can reach your server. Choose a music library or browse all accessible music libraries.
+
+If the phone uses a VPN or a name your speakers cannot resolve, set a speaker-facing address for the same Jellyfin server. **Test connection** checks from the phone. Start a track on the speaker to verify its own connection. A private IP address usually makes the first test easier. No public port forwarding is required.
+
+For HTTP, credentials and streams can be observed on the network. Casting requires consent to place the current Jellyfin token in the stream URL. The receiver and other controllers may have access to that URL. Use a trusted network and a standard account.
+
+## Build and test
+
+Install JDK 21, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME`, or set the Android SDK path in an ignored `local.properties`.
+
+```bash
+sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'platform-tools'
+./gradlew --version
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleRelease
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Run the last command with an Android device or emulator connected. To check Cast on hardware, play a track on a speaker or display, try pause and resume, then reconnect and check that the receiver queue is preserved.
+
+The optional read-only Jellyfin probe runs against an explicitly configured test account. [Jellyfin smoke probe](docs/JELLYFIN-SMOKE.md)
+
+## Install for development
+
+Debug builds install as **Conductor Dev** (`com.nedrichards.conductor.dev`) and use a `-dev` version suffix. Release builds install as **Conductor** (`com.nedrichards.conductor`). Each has its own app data.
+
+For a locally installable release, pass `-Pconductor.debugSignRelease=true` or set `conductor.debugSignRelease=true` in the ignored `local.properties`. This signs the release variant with the same Android development key as the debug variant.
+
+```bash
+./gradlew :app:assembleDebug :app:assembleRelease -Pconductor.debugSignRelease=true
+apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
+apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/release/app-release.apk
+```
+
+Use `adb install -r` for an update with the same package ID and signing certificate. The original development build used the release package ID, so the test-signed release can update it when signed by the same key. A fresh checkout produces an unsigned release unless test signing is explicitly enabled. Keep the test keystore and any future distribution key outside the repository.
+
+When Android Studio and the command-line SDK use different Android user directories, set `ANDROID_USER_HOME` to the directory containing the original `debug.keystore` when building a test update. Use `./gradlew :app:signingReport` to confirm which certificate signs each variant.
+
+## Licence
+
+Original Conductor code and artwork use GPLv3-only with a Section 7 exception for the specified Google Cast client libraries. APK sharing requires confirming Google’s redistribution terms and fulfilling the corresponding-source and Jellyfin SDK obligations. [GPLv3](COPYING) · [Cast linking exception](licenses/AdditionRef-Conductor-Cast-Exception.txt) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+See the [implementation decisions](docs/DECISIONS.md) for how playback, networking and Jellyfin compatibility work.
