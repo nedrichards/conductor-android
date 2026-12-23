@@ -191,8 +191,7 @@ internal fun SettingsScreen(
             supportingContent = { Text(account.username) },
         )
         SettingRow(stringResource(R.string.music_library), switch) { chooseLibrary = true }
-        SettingRow(stringResource(R.string.change_account)) { signOut = true }
-        SettingRow(stringResource(R.string.signout)) { signOut = true }
+        SettingRow(stringResource(R.string.signout), stringResource(R.string.change_account)) { signOut = true }
         HorizontalDivider()
         Heading(stringResource(R.string.playback))
         SettingRow(
