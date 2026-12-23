@@ -34,6 +34,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.nedrichards.conductor.R
@@ -102,13 +103,22 @@ internal fun Onboarding(
                 label = { Text(stringResource(R.string.server_url)) },
                 placeholder = { Text(stringResource(R.string.server_example)) },
                 modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next,
+                ),
             )
             OutlinedTextField(
                 value = username, onValueChange = { username = it }, singleLine = true,
                 label = { Text(stringResource(R.string.username)) },
                 modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
             )
             OutlinedSecureTextField(
                 state = password,
@@ -141,7 +151,11 @@ internal fun Onboarding(
                 label = { Text(stringResource(R.string.cast_endpoint)) },
                 placeholder = { Text(stringResource(R.string.cast_endpoint_hint)) },
                 modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                ),
             )
             Text(stringResource(R.string.cast_endpoint_help), style = MaterialTheme.typography.bodySmall)
             CheckRow(stringResource(R.string.cast_consent), allowCastToken, !busy) { allowCastToken = it }
@@ -312,7 +326,12 @@ private fun EndpointDialog(account: Account, accounts: AccountRepository, model:
                 OutlinedTextField(
                     value = address, onValueChange = { address = it },
                     label = { Text(stringResource(R.string.cast_endpoint_hint)) },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Uri,
+                    ),
                 )
                 CheckRow(stringResource(R.string.http_consent), http, true) { http = it }
                 CheckRow(stringResource(R.string.cast_consent), token, true) { token = it }
