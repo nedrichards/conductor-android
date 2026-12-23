@@ -5,8 +5,11 @@
 
 package com.nedrichards.conductor.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -263,15 +266,43 @@ internal fun SettingsScreen(
         )
     }
     if (diagnostics) {
+        val context = LocalContext.current
+        val scheme = if (account.serverUrl.trim().startsWith("https://", ignoreCase = true)) "https" else "http"
+        val summary = buildString {
+            appendLine("Conductor $version (Android SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Primary scheme: $scheme")
+            appendLine("Separate speaker address: ${if (account.castUrl != null) "yes" else "no"}")
+            appendLine("HTTP consent: ${if (account.allowHttp) "yes" else "no"}")
+            appendLine("Cast token consent: ${if (account.allowCastToken) "yes" else "no"}")
+            appendLine("Cast available: ${if (playback.castAvailable) "yes" else "no"}")
+            appendLine("LAN permission: ${if (permissionRequired) "required" else "granted"}")
+            appendLine("Output route: ${playback.route.name}")
+            append("Last issue: ${playback.issue?.name ?: "none"}")
+        }
         AlertDialog(
             onDismissRequest = { diagnostics = false },
             title = { Text(stringResource(R.string.diagnostics)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(stringResource(R.string.network_help))
                     if (!playback.castAvailable) Text(stringResource(R.string.device_unavailable))
                     if (permissionRequired) Text(stringResource(R.string.permission_help))
                     playback.issue?.let { Text(stringResource(it.label())) }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(summary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    }
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Conductor diagnostics", summary))
+                        model.feedback = R.string.diagnostics_copied
+                    }) { Text(stringResource(R.string.copy_diagnostics)) }
                 }
             },
             confirmButton = {

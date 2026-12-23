@@ -141,6 +141,8 @@
     <string name="cleared_history">Search history cleared</string>
     <string name="cleared_artwork">Artwork cache cleared</string>
     <string name="diagnostics">Connection diagnostics</string>
+    <string name="copy_diagnostics">Copy summary</string>
+    <string name="diagnostics_copied">Redacted summary copied</string>
     <string name="check_connection">Test connection</string>
     <string name="connection_checked">Jellyfin is reachable from this phone. Speaker access is checked when playback starts.</string>
     <string name="network_help">Make sure your phone and speaker can reach Jellyfin on the same network. Guest networks can block connections between devices. No public port forwarding is needed.</string>
