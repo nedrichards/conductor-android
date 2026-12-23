@@ -128,7 +128,9 @@ internal class CastPeer(
         if (!active) throw ConductorException(Issue.ROUTE_CHANGED)
         val success = withTimeoutOrNull(CAST_TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
-                client.block().setResultCallback { result ->
+                val pending = client.block()
+                continuation.invokeOnCancellation { pending.cancel() }
+                pending.setResultCallback { result ->
                     if (continuation.isActive) {
                         if (!result.status.isSuccess) {
                             Log.w("ConductorCast", "Cast media command failed: ${result.status.statusCode}")
