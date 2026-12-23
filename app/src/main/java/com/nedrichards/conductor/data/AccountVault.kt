@@ -31,7 +31,12 @@ internal class AccountVault(context: Context) {
         require(data.size > 12 && data.size <= 1_048_576)
         val cipher = cipher()
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12)))
-        val json = JSONObject(cipher.doFinal(data, 12, data.size - 12).decodeToString())
+        val plaintext = cipher.doFinal(data, 12, data.size - 12)
+        val json = try {
+            JSONObject(plaintext.decodeToString())
+        } finally {
+            plaintext.fill(0)
+        }
         val libraries = json.getJSONArray("libraries")
         return SavedAccount(
             Account(
@@ -72,7 +77,12 @@ internal class AccountVault(context: Context) {
         val cipher = cipher()
         cipher.init(Cipher.ENCRYPT_MODE, key())
         check(cipher.iv.size == 12)
-        val encrypted = cipher.iv + cipher.doFinal(json.toString().encodeToByteArray())
+        val plaintext = json.toString().encodeToByteArray()
+        val encrypted = try {
+            cipher.iv + cipher.doFinal(plaintext)
+        } finally {
+            plaintext.fill(0)
+        }
         val stream = file.startWrite()
         try {
             stream.write(encrypted)
