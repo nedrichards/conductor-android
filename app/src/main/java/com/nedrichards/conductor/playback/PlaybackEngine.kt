@@ -216,7 +216,7 @@ internal class PlaybackEngine(
         override fun onSessionEnding(session: CastSession) = Unit
         override fun onSessionEnded(session: CastSession, error: Int) {
             if (peer?.session !== session && connecting !== session) return
-            Log.d("ConductorCast", "Cast session ended: $error")
+            if (BuildConfig.DEBUG) Log.d("ConductorCast", "Cast session ended: $error")
             disconnected()
         }
         override fun onSessionResuming(session: CastSession, sessionId: String) = beginConnection(session)
@@ -358,7 +358,7 @@ internal class PlaybackEngine(
         peer = CastPeer(session, client) {
             val connected = peer?.statusObserved == true
             if (connected && route == RouteKind.CONNECTING) {
-                Log.d("ConductorCast", "Cast receiver status received")
+                if (BuildConfig.DEBUG) Log.d("ConductorCast", "Cast receiver status received")
                 routeRevision = routeEpochs.incrementAndGet()
                 route = RouteKind.CAST
                 syncSession()
@@ -1022,7 +1022,7 @@ internal class PlaybackEngine(
         fun record(phase: String, batches: Int? = null) {
             val elapsed = SystemClock.elapsedRealtime() - startedAt
             val batchCount = batches?.let { " batches=$it" }.orEmpty()
-            Log.d("ConductorTiming", "Cast start $phase tracks=$tracks$batchCount elapsedMs=$elapsed")
+            if (BuildConfig.DEBUG) Log.d("ConductorTiming", "Cast start $phase tracks=$tracks$batchCount elapsedMs=$elapsed")
         }
     }
 

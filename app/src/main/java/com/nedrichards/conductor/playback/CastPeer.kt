@@ -13,6 +13,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.api.PendingResult
+import com.nedrichards.conductor.BuildConfig
 import com.nedrichards.conductor.domain.ConductorException
 import com.nedrichards.conductor.domain.Issue
 import com.nedrichards.conductor.domain.RepeatMode
@@ -165,7 +166,7 @@ internal class CastPeer(
         val request = MediaLoadRequestData.Builder().setQueueData(candidate)
             .setCurrentTime(positionMs).setAutoplay(autoplay).build()
         mediaErrorCode = null
-        Log.d("ConductorCast", "Sending media load to Cast receiver")
+        if (BuildConfig.DEBUG) Log.d("ConductorCast", "Sending media load to Cast receiver")
         command { load(request) }
         confirm {
             val actual = ids

@@ -9,6 +9,7 @@ import android.util.Log
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
+import com.nedrichards.conductor.BuildConfig
 import com.nedrichards.conductor.domain.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -395,7 +396,7 @@ internal class JellyfinData(context: Context) :
     ) {
         try {
             verifyServer(base, expected, device)
-            Log.d("ConductorCast", "Speaker server identity verified by phone")
+            if (BuildConfig.DEBUG) Log.d("ConductorCast", "Speaker server identity verified by phone")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
