@@ -13,6 +13,7 @@ import com.nedrichards.conductor.domain.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -173,10 +174,12 @@ internal class JellyfinData(context: Context) :
                 committed = true
             } finally {
                 if (!committed) {
-                    try {
-                        SessionApi(authenticated).reportSessionEnded()
-                    } catch (error: Exception) {
-                        if (error is CancellationException) throw error
+                    withContext(NonCancellable) {
+                        try {
+                            SessionApi(authenticated).reportSessionEnded()
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                        }
                     }
                 }
             }
