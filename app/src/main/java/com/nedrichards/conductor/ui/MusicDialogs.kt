@@ -183,6 +183,13 @@ internal fun MusicDialogs(
                                     }
                                 },
                             ) { Text(stringResource(R.string.this_phone)) }
+                            if (state.route == RouteKind.CAST) {
+                                Text(
+                                    stringResource(R.string.this_phone_detaches_cast),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         if (state.route == RouteKind.CAST && !choosingForPlay) {
                             if (state.current != null && state.queueComplete && state.queueEditable) {

@@ -95,6 +95,7 @@
     <string name="replace_queue_message">Replace the current queue with this selection?</string>
     <string name="replace">Replace</string>
     <string name="this_phone">This phone</string>
+    <string name="this_phone_detaches_cast">Choosing this phone disconnects this controller from the speaker without stopping it.</string>
     <string name="continue_on_phone">Continue on this phone</string>
     <string name="continue_on_speaker">Continue on speaker</string>
     <string name="detach">Disconnect controller</string>
