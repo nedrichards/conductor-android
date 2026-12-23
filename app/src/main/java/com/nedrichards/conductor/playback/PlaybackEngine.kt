@@ -878,20 +878,24 @@ internal class PlaybackEngine(
     private suspend fun preparePhone(
         entries: List<QueueEntry>,
         format: PlaybackFormat = settings.preferences.value.format,
-    ): List<LocalMedia> = entries.map { entry ->
+    ): List<LocalMedia> {
         requireAccount()
-        val stream = resolver.resolve(entry.track, StreamRoute.LOCAL, format)
-        val media = MediaItem.Builder().setMediaId(entry.id).setUri(stream.url).setMimeType(stream.mimeType)
-            .setMediaMetadata(
-                MediaMetadata.Builder().setTitle(entry.track.title).setArtist(entry.track.artist)
-                    .setAlbumTitle(entry.track.album).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build(),
-            ).build()
-        val factory = OkHttpDataSource.Factory(localClient).setDefaultRequestProperties(stream.headers)
-        LocalMedia(
-            entry,
-            ProgressiveMediaSource.Factory(factory).createMediaSource(media),
-            ReportMedia(stream.mediaSourceId, stream.playSessionId, stream.transcoded),
-        )
+        return withContext(Dispatchers.Default) {
+            entries.map { entry ->
+                val stream = resolver.resolve(entry.track, StreamRoute.LOCAL, format)
+                val media = MediaItem.Builder().setMediaId(entry.id).setUri(stream.url).setMimeType(stream.mimeType)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder().setTitle(entry.track.title).setArtist(entry.track.artist)
+                            .setAlbumTitle(entry.track.album).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build(),
+                    ).build()
+                val factory = OkHttpDataSource.Factory(localClient).setDefaultRequestProperties(stream.headers)
+                LocalMedia(
+                    entry,
+                    ProgressiveMediaSource.Factory(factory).createMediaSource(media),
+                    ReportMedia(stream.mediaSourceId, stream.playSessionId, stream.transcoded),
+                )
+            }
+        }
     }
 
     private fun startPhone(media: List<LocalMedia>, index: Int, position: Long, shouldPlay: Boolean, repeat: RepeatMode) {
@@ -915,10 +919,12 @@ internal class PlaybackEngine(
         if (entries.size > MAX_CAST_QUEUE) throw ConductorException(Issue.QUEUE_LIMIT)
         val scope = requireAccount().castScope()
         val format = settings.preferences.value.format
-        val media = entries.map {
-            castMedia(it, resolver.resolve(it.track, StreamRoute.CAST, format), scope, reportingOwner)
+        return withContext(Dispatchers.Default) {
+            val media = entries.map {
+                castMedia(it, resolver.resolve(it.track, StreamRoute.CAST, format), scope, reportingOwner)
+            }
+            castBatches(media, CastMedia::encodedBytes)
         }
-        return castBatches(media, CastMedia::encodedBytes)
     }
 
     private suspend fun launchCast(
