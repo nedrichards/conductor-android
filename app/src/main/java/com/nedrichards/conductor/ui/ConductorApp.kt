@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,7 +148,11 @@ private fun SignedInApp(
     BoxWithConstraints {
         val rail = maxWidth >= 600.dp
         val showNav = currentTab != null
-        val keyboardVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val density = LocalDensity.current
+        val imeInsets = WindowInsets.ime
+        val keyboardVisible by remember(density, imeInsets) {
+            derivedStateOf { imeInsets.getBottom(density) > 0 }
+        }
         Row(Modifier.fillMaxSize()) {
             if (rail && showNav) {
                 NavigationRail(modifier = Modifier.padding(horizontal = 8.dp)) {
