@@ -210,9 +210,11 @@ private fun SignedInApp(
                     )
                 },
                 bottomBar = {
-                    if (!keyboardVisible && (route != "now" && (state.current != null || state.queue.isNotEmpty()) || showNav && !rail)) {
+                    val showMiniPlayer = route != "now" && route != Destination.QUEUE.path &&
+                        (state.current != null || state.queue.isNotEmpty())
+                    if (!keyboardVisible && (showMiniPlayer || showNav && !rail)) {
                         Column {
-                            if (route != "now" && (state.current != null || state.queue.isNotEmpty())) {
+                            if (showMiniPlayer) {
                                 MiniPlayer(
                                     state, artwork, { nav.navigate("now") { launchSingleTop = true } },
                                     actions::toggle, { model.runControl { playback.next() } },
