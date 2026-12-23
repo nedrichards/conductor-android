@@ -444,28 +444,29 @@ internal class PlaybackEngine(
         return items
     }
 
-    private suspend fun <T> runCommand(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
-        mutations.withLock {
-            if (closed) throw ConductorException(Issue.NO_ROUTE)
-            pending = true
-            issue = null
-            publish()
-            try {
-                block()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: ConductorException) {
-                issue = failure.issue
-                throw failure
-            } catch (_: Exception) {
-                issue = Issue.PLAYBACK
-                throw ConductorException(Issue.PLAYBACK)
-            } finally {
-                pending = false
-                publish()
+    private suspend fun <T> runCommand(showPending: Boolean = true, block: suspend () -> T): T =
+        withContext(Dispatchers.Main.immediate) {
+            mutations.withLock {
+                if (closed) throw ConductorException(Issue.NO_ROUTE)
+                if (showPending) pending = true
+                issue = null
+                if (showPending) publish()
+                try {
+                    block()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: ConductorException) {
+                    issue = failure.issue
+                    throw failure
+                } catch (_: Exception) {
+                    issue = Issue.PLAYBACK
+                    throw ConductorException(Issue.PLAYBACK)
+                } finally {
+                    if (showPending) pending = false
+                    publish()
+                }
             }
         }
-    }
 
     override suspend fun selectPhone(transfer: Boolean) = runCommand {
         requireAccount()
@@ -680,7 +681,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun seek(positionMs: Long) = runCommand {
+    override suspend fun seek(positionMs: Long) = runCommand(showPending = false) {
         val snapshot = state.value
         if (!snapshot.canSeek) throw ConductorException(Issue.UNSUPPORTED)
         val position = positionMs.coerceIn(0, snapshot.durationMs)
@@ -837,7 +838,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun setVolume(volume: Float) = runCommand {
+    override suspend fun setVolume(volume: Float) = runCommand(showPending = false) {
         if (!volume.isFinite()) return@runCommand
         val value = volume.coerceIn(0f, 1f)
         when (route) {
@@ -850,7 +851,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun setMuted(muted: Boolean) = runCommand {
+    override suspend fun setMuted(muted: Boolean) = runCommand(showPending = false) {
         when (route) {
             RouteKind.LOCAL -> {
                 if (audio.isVolumeFixed) throw ConductorException(Issue.UNSUPPORTED)
