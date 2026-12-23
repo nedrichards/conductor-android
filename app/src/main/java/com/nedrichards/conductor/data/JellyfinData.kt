@@ -38,8 +38,12 @@ import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
 import org.jellyfin.sdk.model.api.CollectionType
+import org.json.JSONException
 import java.io.IOException
 import java.util.UUID
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
+import javax.crypto.IllegalBlockSizeException
 
 internal class JellyfinData(context: Context) :
     AccountRepository, LibraryRepository, PlaylistRepository, StreamResolver, PlaybackReporter {
@@ -113,7 +117,15 @@ internal class JellyfinData(context: Context) :
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
-                    vault.clear()
+                    if (error is AEADBadTagException ||
+                        error is BadPaddingException ||
+                        error is IllegalBlockSizeException ||
+                        error is JSONException ||
+                        error is IllegalArgumentException ||
+                        error is ConductorException
+                    ) {
+                        vault.clear()
+                    }
                     activate(null, expired = true)
                 }
             }
