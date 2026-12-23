@@ -54,15 +54,18 @@ internal fun DetailScreen(
             }
         }
     }
+    val favouriteAction = if (current.kind in setOf(MusicKind.TRACK, MusicKind.ALBUM, MusicKind.ARTIST)) {
+        listOf(MenuAction(if (favourite) R.string.unfavourite else R.string.favourite) {
+            model.run {
+                library.setFavourite(current, !favourite)
+                favourite = !favourite
+                model.favouriteChanged()
+            }
+        })
+    } else emptyList()
     val detailActions = actions.menu(current).filter {
         it.label !in setOf(R.string.play_now, R.string.shuffle_play, R.string.favourite, R.string.unfavourite)
-    } + MenuAction(if (favourite) R.string.unfavourite else R.string.favourite) {
-        model.run {
-            library.setFavourite(current, !favourite)
-            favourite = !favourite
-            model.favouriteChanged()
-        }
-    } + editActions
+    } + favouriteAction + editActions
 
     val entries = if (current.kind == MusicKind.PLAYLIST) {
         rememberPaged(listOf("playlist-entries", current.id, model.playlistRevision), cache = model.pages) { playlists.entries(current.id, it) }
