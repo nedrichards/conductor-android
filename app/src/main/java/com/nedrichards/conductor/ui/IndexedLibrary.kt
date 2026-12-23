@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nedrichards.conductor.BuildConfig
 import com.nedrichards.conductor.R
 import com.nedrichards.conductor.domain.Issue
@@ -295,23 +296,30 @@ private fun AlphabetRail(
             },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        for (letter in letters) {
+        for ((index, letter) in letters.withIndex()) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val selected = active == letter
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surface,
-                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        text = letter.toString(),
-                        modifier = Modifier.padding(horizontal = 5.dp).clearAndSetSemantics {},
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = with(LocalDensity.current) { (maxHeight * 0.8f).coerceAtMost(12.dp).toSp() },
-                        lineHeight = with(LocalDensity.current) { maxHeight.toSp() },
-                    )
+                val density = LocalDensity.current
+                val showGlyph = maxHeight >= 9.dp || index % 2 == 0 || selected
+                val scaledFont = ((maxHeight * 0.8f).coerceIn(6.dp, 12.dp).value / density.fontScale).sp
+                val scaledLine = (maxHeight.coerceAtLeast(1.dp).value / density.fontScale).sp
+                if (showGlyph) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surface,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            text = letter.toString(),
+                            modifier = Modifier.padding(horizontal = 5.dp).clearAndSetSemantics {},
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = scaledFont,
+                            lineHeight = scaledLine,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
