@@ -77,6 +77,20 @@ internal class ConductorModel : ViewModel() {
         }
     }
 
+    /** Runs independent playback transport or preference commands without blocking on catalogue work. */
+    fun runControl(work: suspend () -> Unit) {
+        mutationIssue = null
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutationIssue = failure.issue()
+            }
+        }
+    }
+
     fun recordSearch(settings: SettingsRepository, query: String) {
         viewModelScope.launch {
             try {
@@ -176,7 +190,7 @@ internal class MusicActions(
         if (state.route == RouteKind.NONE && state.queue.isNotEmpty()) {
             model.dialog = DialogState.Output(draft = PlaySelection(state.queue.map(QueueEntry::track)))
         } else if (state.route == RouteKind.LOCAL || state.route == RouteKind.CAST) {
-            model.run { playback.togglePlay(state.routeEpoch) }
+            model.runControl { playback.togglePlay(state.routeEpoch) }
         }
     }
 

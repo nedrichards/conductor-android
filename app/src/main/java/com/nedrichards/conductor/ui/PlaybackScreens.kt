@@ -94,7 +94,7 @@ internal fun QueueScreen(
     val order = remember(upcoming) {
         upcoming.mapIndexed { index, entry -> "queue-entry-${entry.id}" to index }.toMap()
     }
-    val editable = state.queueEditable && !state.pending && !model.busy &&
+    val editable = state.queueEditable && !state.pending &&
         state.route !in listOf(RouteKind.CONNECTING, RouteKind.SUSPENDED)
     val listState = rememberLazyListState()
     val drag = rememberListReorder(listState, order)
@@ -165,9 +165,9 @@ internal fun QueueScreen(
         }
         if (state.canResumeQueue) item {
             FilledTonalButton(
-                onClick = { model.run { player.resumeQueue() } },
+                onClick = { model.runControl { player.resumeQueue() } },
                 modifier = Modifier.padding(horizontal = 16.dp),
-                enabled = !state.pending && !model.busy,
+                enabled = !state.pending,
             ) { Text(stringResource(R.string.resume_queue)) }
         }
         itemsIndexed(upcoming, key = { _, entry -> "queue-entry-${entry.id}" }) { index, entry ->
@@ -183,7 +183,7 @@ internal fun QueueScreen(
             val options = buildList {
                 if (editable) {
                     if (state.route == RouteKind.CAST || state.route == RouteKind.LOCAL) {
-                        add(MenuAction(R.string.jump) { model.run { player.jump(entry.id) } })
+                        add(MenuAction(R.string.jump) { model.runControl { player.jump(entry.id) } })
                     }
                     if (index > 0) add(MenuAction(R.string.move_up) { move(index - 1) })
                     if (index < upcoming.lastIndex) add(MenuAction(R.string.move_down) { move(index + 1) })
@@ -191,7 +191,7 @@ internal fun QueueScreen(
                     if (index < upcoming.lastIndex && state.queueComplete) {
                         add(MenuAction(R.string.move_bottom) { move(upcoming.lastIndex) })
                     }
-                    add(MenuAction(R.string.remove_from_queue, "remove-queue-entry") { model.run { player.remove(entry.id) } })
+                    add(MenuAction(R.string.remove_from_queue, "remove-queue-entry") { model.runControl { player.remove(entry.id) } })
                 }
             }
             val key = "queue-entry-${entry.id}"
@@ -289,7 +289,7 @@ private fun Transport(
     model: ConductorModel,
     actions: MusicActions,
 ) {
-    val controlsAvailable = !state.pending && !model.busy && state.route in listOf(RouteKind.LOCAL, RouteKind.CAST)
+    val controlsAvailable = !state.pending && state.route in listOf(RouteKind.LOCAL, RouteKind.CAST)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
@@ -297,17 +297,17 @@ private fun Transport(
     ) {
         IconToggleButton(
             checked = state.shuffle,
-            onCheckedChange = { model.run { player.setShuffle(it) } },
+            onCheckedChange = { model.runControl { player.setShuffle(it) } },
             enabled = controlsAvailable && state.queueEditable && state.queueComplete,
         ) {
             Icon(Icons.Filled.Shuffle, stringResource(if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off),
                 tint = if (state.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current)
         }
-        IconButton(onClick = { model.run { player.previous() } }, enabled = controlsAvailable && state.canPrevious) {
+        IconButton(onClick = { model.runControl { player.previous() } }, enabled = controlsAvailable && state.canPrevious) {
             Icon(Icons.Filled.SkipPrevious, stringResource(R.string.previous_song))
         }
         PlayButton(state, actions::toggle, prominent = true)
-        IconButton(onClick = { model.run { player.next() } }, enabled = controlsAvailable && state.canNext) {
+        IconButton(onClick = { model.runControl { player.next() } }, enabled = controlsAvailable && state.canNext) {
             Icon(Icons.Filled.SkipNext, stringResource(R.string.next_song))
         }
         val repeatLabel = when (state.repeat) {
@@ -318,7 +318,7 @@ private fun Transport(
         IconButton(
             onClick = {
                 val next = RepeatMode.entries[(state.repeat.ordinal + 1) % RepeatMode.entries.size]
-                model.run { player.setRepeat(next) }
+                model.runControl { player.setRepeat(next) }
             },
             enabled = controlsAvailable,
         ) {
@@ -344,10 +344,10 @@ private fun ProgressRow(state: PlaybackState, model: ConductorModel, player: Pla
             onValueChangeFinished = {
                 val position = preview?.toLong()
                 preview = null
-                if (position != null) model.run { player.seek(position) }
+                if (position != null) model.runControl { player.seek(position) }
             },
             valueRange = 0f..maximum.toFloat(),
-            enabled = state.canSeek && state.durationMs > 0 && !state.pending && !model.busy,
+            enabled = state.canSeek && state.durationMs > 0 && !state.pending,
             modifier = Modifier.semantics { contentDescription = description },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -370,8 +370,8 @@ private fun VolumeControl(state: PlaybackState, player: PlaybackController, mode
         if (muted != null) {
             IconToggleButton(
                 checked = muted,
-                onCheckedChange = { model.run { player.setMuted(it) } },
-                enabled = !state.pending && !model.busy,
+                onCheckedChange = { model.runControl { player.setMuted(it) } },
+                enabled = !state.pending,
             ) {
                 Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     stringResource(if (muted) R.string.unmute else R.string.mute))
@@ -384,9 +384,9 @@ private fun VolumeControl(state: PlaybackState, player: PlaybackController, mode
             onValueChangeFinished = {
                 val desired = preview
                 preview = null
-                if (desired != null) model.run { player.setVolume(desired) }
+                if (desired != null) model.runControl { player.setVolume(desired) }
             },
-            enabled = !state.pending && !model.busy,
+            enabled = !state.pending,
             modifier = Modifier.weight(1f).semantics { contentDescription = volumeDescription },
         )
     }

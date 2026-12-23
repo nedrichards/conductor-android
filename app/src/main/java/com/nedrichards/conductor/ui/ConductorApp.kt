@@ -215,7 +215,7 @@ private fun SignedInApp(
                             if (route != "now" && (state.current != null || state.queue.isNotEmpty())) {
                                 MiniPlayer(
                                     state, artwork, { nav.navigate("now") { launchSingleTop = true } },
-                                    actions::toggle, { model.run { playback.next() } },
+                                    actions::toggle, { model.runControl { playback.next() } },
                                 )
                             }
                             if (showNav && !rail) {

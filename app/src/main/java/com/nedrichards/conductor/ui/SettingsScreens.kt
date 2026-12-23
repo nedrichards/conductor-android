@@ -200,17 +200,17 @@ internal fun SettingsScreen(
         ) { editEndpoint = true }
         SettingChoice(
             stringResource(R.string.format), preferences.format, PlaybackFormat.entries, { it.label() },
-        ) { model.run { settings.setFormat(it) } }
+        ) { model.runControl { settings.setFormat(it) } }
         HorizontalDivider()
         Heading(stringResource(R.string.appearance))
         SettingChoice(stringResource(R.string.theme), preferences.theme, ThemeMode.entries, { it.label() }) {
-            model.run { settings.setTheme(it) }
+            model.runControl { settings.setTheme(it) }
         }
         ListItem(
             headlineContent = { Text(stringResource(R.string.dynamic_colour)) },
             trailingContent = { Switch(preferences.dynamicColour, null) },
             modifier = Modifier.toggleable(preferences.dynamicColour, role = Role.Switch, onValueChange = {
-                model.run { settings.setDynamicColour(it) }
+                model.runControl { settings.setDynamicColour(it) }
             }),
         )
         HorizontalDivider()
