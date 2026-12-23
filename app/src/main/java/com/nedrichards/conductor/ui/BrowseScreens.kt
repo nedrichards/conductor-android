@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
@@ -300,17 +301,25 @@ private fun LibraryPageEnd(page: Paged<MusicItem>, query: String?) {
 @Composable
 private fun LibraryAlbum(album: MusicItem, artwork: ArtworkSlot, actions: MusicActions, openItem: (MusicItem) -> Unit) {
     Column(Modifier.clickable { openItem(album) }) {
-        Art(album.artwork, artwork, Modifier.fillMaxWidth().aspectRatio(1f), large = true)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(top = 6.dp)) {
-                Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall)
-                album.subtitle?.let {
-                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall)
-                }
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            Art(album.artwork, artwork, Modifier.matchParentSize(), large = true)
+            Surface(
+                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                ActionsMenu(album.title, actions.menu(album))
             }
-            ActionsMenu(album.title, actions.menu(album))
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall)
+            album.subtitle?.let {
+                Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

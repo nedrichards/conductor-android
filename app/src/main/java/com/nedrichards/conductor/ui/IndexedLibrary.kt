@@ -162,7 +162,7 @@ internal fun IndexedLibrary(
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Row(Modifier.fillMaxSize()) {
                     LazyVerticalGrid(
-                        columns = if (albums) GridCells.Adaptive(132.dp) else GridCells.Fixed(1),
+                        columns = if (albums) GridCells.Adaptive(146.dp) else GridCells.Fixed(1),
                         state = state,
                         modifier = Modifier.weight(1f).fillMaxHeight().testTag("indexed-library"),
                         contentPadding = if (albums) PaddingValues(start = 16.dp, top = 12.dp, bottom = 16.dp)
