@@ -51,6 +51,7 @@ import com.nedrichards.conductor.domain.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -264,12 +265,6 @@ internal class PlaybackEngine(
                 }
                 observedAccount = updated
                 publish()
-            }
-        }
-        scope.launch {
-            while (true) {
-                delay(500)
-                if (route == RouteKind.CAST && peer?.hasUnfetchedItems() == true) peer?.refresh() else publish()
             }
         }
     }
@@ -1016,6 +1011,7 @@ internal class PlaybackEngine(
     }
 
     private var castStartTiming: CastStartTiming? = null
+    private var tickerJob: Job? = null
 
     private fun publish() {
         if (closed) return
@@ -1040,6 +1036,30 @@ internal class PlaybackEngine(
         }
         mutableState.value = snapshot
         observePlayback(snapshot)
+        updateTicker(snapshot)
+    }
+
+    private fun updateTicker(snapshot: PlaybackState) {
+        val activePlayback = snapshot.status == PlayStatus.PLAYING || snapshot.status == PlayStatus.BUFFERING
+        val needsTick = (snapshot.route == RouteKind.LOCAL && activePlayback) ||
+            (snapshot.route == RouteKind.CAST && (activePlayback || peer?.hasUnfetchedItems() == true))
+        if (needsTick) {
+            if (tickerJob?.isActive != true) {
+                tickerJob = scope.launch {
+                    while (true) {
+                        delay(500)
+                        if (route == RouteKind.CAST && peer?.hasUnfetchedItems() == true) {
+                            peer?.refresh()
+                        } else {
+                            publish()
+                        }
+                    }
+                }
+            }
+        } else {
+            tickerJob?.cancel()
+            tickerJob = null
+        }
     }
 
     private fun localState(): PlaybackState {
