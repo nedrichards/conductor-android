@@ -16,6 +16,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -94,7 +95,21 @@ internal class PlaybackEngine(
         )
         setHandleAudioBecomingNoisy(true)
     }
-    private val idle = ExoPlayer.Builder(context).build()
+    private val idle = object : SimpleBasePlayer(context.mainLooper) {
+        override fun getState(): State = State.Builder()
+            .setPlaybackState(Player.STATE_IDLE)
+            .setAvailableCommands(
+                Player.Commands.Builder()
+                    .addAll(
+                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_GET_TIMELINE,
+                        Player.COMMAND_GET_METADATA,
+                        Player.COMMAND_GET_AUDIO_ATTRIBUTES,
+                    )
+                    .build(),
+            )
+            .build()
+    }
     private val cast = Cast.getSingletonInstance(context).takeIf { castAvailable }
     private val remote = cast?.let {
         RemoteCastPlayer.Builder(context).setMediaItemConverter(CastSessionConverter).build()
