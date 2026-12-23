@@ -311,8 +311,9 @@ internal fun LibraryPicker(account: Account, close: () -> Unit, choose: (String?
 
 @Composable
 private fun EndpointDialog(account: Account, accounts: AccountRepository, model: ConductorModel, close: () -> Unit) {
+    val primaryUsesHttp = account.serverUrl.trim().startsWith("http://", ignoreCase = true)
     var address by remember { mutableStateOf(account.castUrl.orEmpty()) }
-    var http by remember { mutableStateOf(account.allowHttp) }
+    var http by remember { mutableStateOf(account.allowHttp || primaryUsesHttp) }
     var token by remember { mutableStateOf(account.allowCastToken) }
     AlertDialog(
         onDismissRequest = close,
@@ -333,7 +334,10 @@ private fun EndpointDialog(account: Account, accounts: AccountRepository, model:
                         keyboardType = KeyboardType.Uri,
                     ),
                 )
-                CheckRow(stringResource(R.string.http_consent), http, true) { http = it }
+                CheckRow(stringResource(R.string.http_consent), http, enabled = !primaryUsesHttp) { http = it }
+                if (primaryUsesHttp) {
+                    Text(stringResource(R.string.http_required_by_server), style = MaterialTheme.typography.bodySmall)
+                }
                 CheckRow(stringResource(R.string.cast_consent), token, true) { token = it }
                 Text(stringResource(R.string.cast_consent_help), style = MaterialTheme.typography.bodySmall)
             }

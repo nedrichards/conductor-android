@@ -109,6 +109,7 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="http_consent">Allow unencrypted HTTP on my private network</string>
+    <string name="http_required_by_server">Required while your primary Jellyfin server address uses HTTP.</string>
     <string name="http_help">HTTP sends sign-in details and audio without encryption. Use HTTPS when your server supports it.</string>
     <string name="cast_consent">Allow Cast to use my Jellyfin token in media links</string>
     <string name="cast_consent_help">The speaker receives a reusable sign-in token in each stream link. On HTTP it is visible to others monitoring the network.</string>
