@@ -53,8 +53,8 @@ internal class JellyfinData(context: Context) :
     private val vault = AccountVault(app)
     private val stateLock = Mutex()
     private val castVerificationLock = Mutex()
-    private val plainHttp = safeHttpClient().newBuilder().dns(privateDns()).build()
     private val tlsHttp = safeHttpClient()
+    private val plainHttp = tlsHttp.newBuilder().dns(privateDns()).build()
     private val plainFactory = OkHttpFactory(plainHttp)
     private val tlsFactory = OkHttpFactory(tlsHttp)
     private val publicState = MutableStateFlow<AccountState>(AccountState.Loading)
@@ -64,7 +64,7 @@ internal class JellyfinData(context: Context) :
 
     // Open requests carry neither a URL token nor an arbitrary supplied auth header.
     // Only the current API endpoint, including its path prefix, receives the current token.
-    val streamHttpClient = safeHttpClient().newBuilder()
+    val streamHttpClient = tlsHttp.newBuilder()
         .dns(Dns { host ->
             val origin = session?.origin
             if (origin?.host == host && !origin.isHttps) privateDns().lookup(host)
