@@ -40,6 +40,8 @@ internal fun privateAddress(address: InetAddress): Boolean {
         first == 10 ||
             (first == 172 && second in 16..31) ||
             (first == 192 && second == 168) ||
+            // CGNAT / Tailscale (100.64.0.0/10): reachable from the phone on VPN, though
+            // Cast speakers typically cannot route it and ISP carrier NAT is not a home LAN.
             (first == 100 && second in 64..127) ||
             address.isLinkLocalAddress
     } else {
