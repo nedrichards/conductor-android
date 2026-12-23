@@ -74,13 +74,14 @@ internal fun MusicDialogs(
         }
         is DialogState.AddToPlaylist -> {
             val page = rememberPaged(dialog) { playlists.playlists(it) }
+            val editablePlaylists = remember(page.items) { page.items.filter(MusicItem::editable) }
             val ids = dialog.tracks.map(Track::id)
             AlertDialog(
                 onDismissRequest = ::dismiss,
                 title = { Text(stringResource(R.string.add_to_playlist)) },
                 text = {
                     LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                        items(page.items.filter(MusicItem::editable), key = MusicItem::id) { playlist ->
+                        items(editablePlaylists, key = MusicItem::id) { playlist ->
                             ListItem(
                                 headlineContent = { Text(playlist.title) },
                                 modifier = Modifier.clickable {
@@ -91,6 +92,19 @@ internal fun MusicDialogs(
                                     }
                                 },
                             )
+                        }
+                        if (!page.busy && page.error == null && editablePlaylists.isEmpty()) {
+                            item {
+                                Text(
+                                    stringResource(
+                                        if (page.items.isNotEmpty()) R.string.read_only_playlists_hidden
+                                        else R.string.no_editable_playlists,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
                         }
                         item { PageEnd(page, showEmpty = false) }
                     }
