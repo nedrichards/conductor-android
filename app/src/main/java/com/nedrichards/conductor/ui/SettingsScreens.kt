@@ -68,11 +68,11 @@ internal fun Onboarding(
             passwordVisible = false
             busy = true
             issue = null
-            signingIn()
             scope.launch {
                 try {
                     repository.signIn(request)
                     password.edit { replace(0, length, "") }
+                    signingIn()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
