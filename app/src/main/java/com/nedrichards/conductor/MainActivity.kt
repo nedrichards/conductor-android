@@ -11,22 +11,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.ContentScale
-import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil3.compose.AsyncImage
 import com.google.common.util.concurrent.ListenableFuture
-import com.nedrichards.conductor.domain.ThemeMode
 import com.nedrichards.conductor.ui.ConductorApp
 
 @OptIn(UnstableApi::class)
@@ -47,17 +42,6 @@ class MainActivity : FragmentActivity() {
         updatePermission()
         val data = conductor.data
         setContent {
-            val preferences by conductor.settings.preferences.collectAsStateWithLifecycle()
-            val dark = when (preferences.theme) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            SideEffect {
-                val systemBars = WindowCompat.getInsetsController(window, window.decorView)
-                systemBars.isAppearanceLightStatusBars = !dark
-                systemBars.isAppearanceLightNavigationBars = !dark
-            }
             ConductorApp(
                 accountRepository = data,
                 libraryRepository = data,
