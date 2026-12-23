@@ -804,6 +804,11 @@ internal class PlaybackEngine(
             RouteKind.CAST -> {
                 if (!state.value.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
                 val activePeer = requireReadyPeer()
+                val receiverRepeat = activePeer.client.mediaStatus?.queueRepeatMode
+                val receiverShuffle = receiverRepeat == MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE
+                if (!enabled && receiverShuffle) {
+                    activePeer.command { queueSetRepeatMode(MediaStatus.REPEAT_MODE_REPEAT_ALL, null) }
+                }
                 val ids = activePeer.ids
                 val start = (activePeer.currentId?.let(ids::indexOf) ?: -1) + 1
                 if (start == 0 || enabled == (castShuffleOrder != null)) return@runCommand
@@ -1081,6 +1086,8 @@ internal class PlaybackEngine(
         val index = currentId?.let(ids::indexOf) ?: -1
         val duration = peer.client.streamDuration.takeIf { it > 0 } ?: current?.entry?.track?.durationMs ?: 0
         val repeat = peer.client.mediaStatus?.queueRepeatMode
+        val repeatsAll = repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL ||
+            repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE
         val volume = runCatching { peer.session.volume.toFloat() }.getOrNull()
             ?.takeIf(Float::isFinite)?.coerceIn(0f, 1f)
         return PlaybackState(
@@ -1108,8 +1115,8 @@ internal class PlaybackEngine(
             canPlay = current != null || (ids.isEmpty() && !active && drafts.isNotEmpty()),
             canTransferToCast = complete && !active && ids.isEmpty() && local.mediaItemCount > 0,
             canSeek = current != null && duration > 0 && remote?.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) == true,
-            canPrevious = index > 0 || (index == 0 && ids.size > 1 && repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL),
-            canNext = index >= 0 && (index < ids.lastIndex || (ids.size > 1 && repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL)),
+            canPrevious = index > 0 || (index == 0 && ids.size > 1 && repeatsAll),
+            canNext = index >= 0 && (index < ids.lastIndex || (ids.size > 1 && repeatsAll)),
             volume = volume,
             muted = volume?.let { runCatching { peer.session.isMute }.getOrNull() },
             canResumeQueue = resume?.let { it.peer === peer && it.confirmed() } == true,
