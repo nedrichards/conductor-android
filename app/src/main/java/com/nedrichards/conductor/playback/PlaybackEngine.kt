@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
@@ -444,9 +443,13 @@ internal class PlaybackEngine(
         return items
     }
 
-    private suspend fun <T> runCommand(showPending: Boolean = true, block: suspend () -> T): T =
+    private suspend fun <T> runCommand(
+        showPending: Boolean = true,
+        requireSameTrack: Boolean = false,
+        block: suspend () -> T,
+    ): T =
         withContext(Dispatchers.Main.immediate) {
-            mutations.withLock {
+            mutations.onPlaybackTarget({ state.value }, requireSameTrack) {
                 if (closed) throw ConductorException(Issue.NO_ROUTE)
                 if (showPending) pending = true
                 issue = null
@@ -681,7 +684,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun seek(positionMs: Long) = runCommand(showPending = false) {
+    override suspend fun seek(positionMs: Long) = runCommand(showPending = false, requireSameTrack = true) {
         val snapshot = state.value
         if (!snapshot.canSeek) throw ConductorException(Issue.UNSUPPORTED)
         val position = positionMs.coerceIn(0, snapshot.durationMs)
@@ -690,7 +693,9 @@ internal class PlaybackEngine(
             RouteKind.CAST -> requireReadyPeer().command { seek(MediaSeekOptions.Builder().setPosition(position).build()) }
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
-        if (snapshot.current?.id == state.value.current?.id) reporting.seek(position)
+        if (snapshot.routeEpoch == routeRevision && snapshot.current?.id == state.value.current?.id) {
+            reporting.seek(position)
+        }
     }
 
     override suspend fun jump(entryId: String) = runCommand {

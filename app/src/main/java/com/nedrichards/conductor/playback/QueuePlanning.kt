@@ -5,6 +5,27 @@ package com.nedrichards.conductor.playback
 import com.nedrichards.conductor.domain.ConductorException
 import com.nedrichards.conductor.domain.Issue
 import com.nedrichards.conductor.domain.QueueEntry
+import com.nedrichards.conductor.domain.PlaybackState
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+// A receiver can change while an earlier command waits for acknowledgement.
+// Capture the target before waiting and validate it inside the critical section.
+internal suspend fun <T> Mutex.onPlaybackTarget(
+    snapshot: () -> PlaybackState,
+    requireSameTrack: Boolean,
+    action: suspend () -> T,
+): T {
+    val requested = snapshot()
+    return withLock {
+        val active = snapshot()
+        if (active.routeEpoch != requested.routeEpoch) throw ConductorException(Issue.ROUTE_CHANGED)
+        if (requireSameTrack && (requested.current?.id != active.current?.id ||
+                requested.current?.receiverId != active.current?.receiverId)
+        ) throw ConductorException(Issue.QUEUE_CHANGED)
+        action()
+    }
+}
 
 // The supported transport limit is 64 KiB. Leave room for SDK framing and queue fields.
 internal const val CAST_MESSAGE_BUDGET = 48 * 1024

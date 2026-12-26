@@ -6,6 +6,10 @@ import com.nedrichards.conductor.domain.ConductorException
 import com.nedrichards.conductor.domain.Issue
 import com.nedrichards.conductor.domain.QueueEntry
 import com.nedrichards.conductor.domain.Track
+import com.nedrichards.conductor.domain.PlaybackState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,6 +19,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QueuePlanningTest {
+    @Test
+    fun queuedControlsStayOnTheirOriginalOutputAndSeeksStayOnTheirOccurrence() = runTest {
+        val song = QueueEntry("first", Track("song", "Song"), 10)
+        val initial = PlaybackState(routeEpoch = 1, current = song)
+        suspend fun attempt(next: PlaybackState, seek: Boolean): Issue? {
+            var state = initial
+            val lock = Mutex(locked = true)
+            val result = async(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    lock.onPlaybackTarget<Issue?>({ state }, seek) { null }
+                } catch (error: ConductorException) {
+                    error.issue
+                }
+            }
+            state = next
+            lock.unlock()
+            return result.await()
+        }
+        assertEquals(Issue.ROUTE_CHANGED, attempt(initial.copy(routeEpoch = 2), false))
+        val duplicate = initial.copy(current = song.copy(id = "second", receiverId = 11))
+        assertEquals(Issue.QUEUE_CHANGED, attempt(duplicate, true))
+        assertEquals(Issue.QUEUE_CHANGED, attempt(initial.copy(current = song.copy(receiverId = 12)), true))
+        assertNull(attempt(duplicate, false))
+        assertNull(attempt(initial.copy(positionMs = 500), true))
+    }
+
     @Test
     fun `batches retain every occurrence of 1 100 and 1000 tracks within budget`() {
         for (size in listOf(1, 100, 1000)) {
