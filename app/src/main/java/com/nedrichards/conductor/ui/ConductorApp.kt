@@ -265,7 +265,25 @@ private fun SignedInApp(
                 snackbarHost = { SnackbarHost(snackbar) },
             ) { insets ->
                 Column(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
-                    if (model.busy || state.pending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (model.busy || state.pending) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        val message = when (state.operation) {
+                            QueueOperation.PREPARING -> R.string.preparing_speaker
+                            QueueOperation.WAITING -> R.string.waiting_speaker
+                            QueueOperation.ADDING -> R.string.adding_songs
+                            QueueOperation.RECONCILING -> R.string.checking_queue
+                            null -> if (model.loadingSelection && !state.pending) R.string.loading_songs else null
+                        }
+                        var showLabel by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            kotlinx.coroutines.delay(400)
+                            showLabel = true
+                        }
+                        if (showLabel && message != null) Text(
+                            stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                     if (lanPermissionRequired && route != "settings") {
                         PermissionNotice(requestLanPermission)
                     }

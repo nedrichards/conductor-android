@@ -52,6 +52,8 @@ internal class ConductorModel : ViewModel() {
     var dialog by mutableStateOf<DialogState?>(null)
     var busy by mutableStateOf(false)
         private set
+    var loadingSelection by mutableStateOf(false)
+        private set
     var feedback by mutableStateOf<Int?>(null)
     var mutationIssue by mutableStateOf<Issue?>(null)
     var playlistRevision by mutableIntStateOf(0)
@@ -59,12 +61,13 @@ internal class ConductorModel : ViewModel() {
     var favouriteRevision by mutableIntStateOf(0)
         private set
 
-    fun run(@StringRes success: Int? = null, work: suspend () -> Unit) {
+    fun run(@StringRes success: Int? = null, selection: Boolean = false, work: suspend () -> Unit) {
         if (busy) {
             feedback = R.string.operation_busy
             return
         }
         busy = true
+        loadingSelection = selection
         mutationIssue = null
         viewModelScope.launch {
             try {
@@ -76,6 +79,7 @@ internal class ConductorModel : ViewModel() {
                 mutationIssue = failure.issue()
             } finally {
                 busy = false
+                loadingSelection = false
             }
         }
     }
@@ -161,7 +165,7 @@ internal class MusicActions(
         val start = if (BuildConfig.DEBUG && action == SelectionAction.PLAY && requestedOutput.route == RouteKind.CAST) {
             SystemClock.elapsedRealtime()
         } else null
-        model.run {
+        model.run(selection = true) {
             val limit = if (requestedOutput.route == RouteKind.CAST && action != SelectionAction.PLAYLIST) {
                 val occupied = if (action == SelectionAction.NEXT || action == SelectionAction.APPEND) {
                     requestedOutput.queue.size

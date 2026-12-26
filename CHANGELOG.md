@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Choose an output from the title bar and keep playback controls visible while scrolling Queue.
+- Refresh Search and Playlists from Jellyfin and see progress during longer queue operations.
+- Grant Cast consent on first use and continue the selection if the output and queue are unchanged.
 - Update Guava for Android and pin patched build and lint dependencies.
 
 - Check the song order again before playing a selected row and warn when only part of a playlist addition succeeds.

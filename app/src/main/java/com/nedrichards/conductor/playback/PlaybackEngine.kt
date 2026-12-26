@@ -43,6 +43,7 @@ import com.nedrichards.conductor.domain.PlaybackReport
 import com.nedrichards.conductor.domain.PlaybackReporter
 import com.nedrichards.conductor.domain.PlaybackState
 import com.nedrichards.conductor.domain.QueueEntry
+import com.nedrichards.conductor.domain.QueueOperation
 import com.nedrichards.conductor.domain.RepeatMode
 import com.nedrichards.conductor.domain.RouteKind
 import com.nedrichards.conductor.domain.SettingsRepository
@@ -126,6 +127,12 @@ internal class PlaybackEngine(
     private var routeName: String? = null
     private var issue: Issue? = null
     private var pending = false
+    private var operation: QueueOperation? = null
+
+    private fun showOperation(value: QueueOperation) {
+        operation = value
+        mutableState.value = state.value.copy(operation = value)
+    }
     private var drafts = emptyList<QueueEntry>()
     private val phoneMedia = mutableMapOf<String, LocalMedia>()
     private var phoneWasPlaying = false
@@ -484,6 +491,7 @@ internal class PlaybackEngine(
                     issue = Issue.PLAYBACK
                     throw ConductorException(Issue.PLAYBACK)
                 } finally {
+                    operation = null
                     if (showPending) pending = false
                     publish()
                 }
@@ -910,6 +918,7 @@ internal class PlaybackEngine(
     }
 
     override suspend fun resumeQueue() = runCommand {
+        showOperation(QueueOperation.RECONCILING)
         val plan = resume ?: throw ConductorException(Issue.QUEUE_CHANGED)
         val activePeer = requireReadyPeer()
         if (activePeer !== plan.peer || !plan.confirmed()) throw ConductorException(Issue.QUEUE_CHANGED)
@@ -963,6 +972,7 @@ internal class PlaybackEngine(
     }
 
     private suspend fun prepareCast(entries: List<QueueEntry>): List<List<CastMedia>> {
+        showOperation(QueueOperation.PREPARING)
         if (entries.size > MAX_CAST_QUEUE) throw ConductorException(Issue.QUEUE_LIMIT)
         val scope = requireAccount().castScope()
         val format = settings.preferences.value.format
@@ -996,6 +1006,7 @@ internal class PlaybackEngine(
             null
         }
         val revision = routeRevision
+        showOperation(QueueOperation.WAITING)
         activePeer.load(first, first.indexOfFirst { it.occurrence == selected.id }, position, repeat, false)
         requireRoute(revision)
         drafts = emptyList()
@@ -1012,6 +1023,7 @@ internal class PlaybackEngine(
     ) {
         val revision = routeRevision
         resume = null
+        if (insertions.isNotEmpty()) showOperation(QueueOperation.ADDING)
         insertions.forEachIndexed { index, insertion ->
             requireRoute(revision)
             val prior = activePeer.ids
@@ -1030,6 +1042,7 @@ internal class PlaybackEngine(
         requireRoute(revision)
         if (autoplayId != null) {
             if (activePeer.currentId != autoplayId) throw ConductorException(Issue.QUEUE_CHANGED)
+            showOperation(QueueOperation.WAITING)
             activePeer.command { play() }
         }
     }
@@ -1092,6 +1105,7 @@ internal class PlaybackEngine(
         }.copy(
             issue = issue ?: if (cast?.castContextLoadFailure != null && route == RouteKind.CONNECTING) Issue.CAST_UNAVAILABLE else null,
             pending = pending,
+            operation = operation,
             castAvailable = castAvailable && cast?.castContextLoadFailure == null,
             routeEpoch = routeRevision,
         )
