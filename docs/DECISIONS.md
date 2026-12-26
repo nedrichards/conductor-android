@@ -10,6 +10,12 @@ The compile SDK is 37.1 to meet the Compose 1.13 AAR metadata requirement. The a
 
 ## Playback and discovery
 
+`PlaybackEngine` selects the output, coordinates transfers and serialises commands. A move checks the order of queue occurrences after waiting for the command lock and again against the receiver before sending. Clear upcoming also checks the current occurrence. Another sender can still change the queue between the final check and the receiver processing the command.
+
+`DraftQueue` holds silent selections. `PhonePlayback` owns local sources and decoder retries. `CastQueueController` plans writes and recovery through `CastPeer`, while `CastQueueView` builds snapshots from receiver observations. A new connection invalidates cached metadata even when the receiver reuses item IDs.
+
+`PlaybackSession` selects the player exposed to Android and limits controller commands. `PlaybackPresentation` updates progress every 500 ms with subscribers and every 15 seconds during background playback. Missing Cast metadata temporarily uses the faster interval. Progress updates reuse the queue. `PlaybackReporting` delivers Jellyfin events in order and skips pending events from a previous account.
+
 A MediaSessionService owns ExoPlayer and the Media3 RemoteCastPlayer. The application exposes a stable controller to Compose while the service owns the players. The official Cast picker selects the receiver. The app disables automatic remote-to-local transfer, so session loss cannot restart the phone queue. A new receiver selection does not load tracks. The app issues a separate command after the user chooses to play or explicitly requests a transfer.
 
 Media3 1.11.1 defaults to ExoPlayer’s shared receiver (`A12D4273`). The Android label cannot rename it. A [registered Styled Media Receiver](https://developers.google.com/cast/docs/registration) provides the Conductor name without hosting receiver code. The sender can supply its ID via `CastParams.Builder.setReceiverApplicationId`. Changing IDs selects a separate Cast application, so test on an idle device.

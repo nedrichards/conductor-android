@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Cancel a move if the queue changes while it waits. Cancel Clear upcoming if the queue or current track changes.
+- Discard queued playback reports when switching accounts.
 - Choose an output from the title bar and keep playback controls visible while scrolling Queue.
 - Refresh Search and Playlists from Jellyfin and see progress during longer queue operations.
 - Grant Cast consent on first use and continue the selection if the output and queue are unchanged.
