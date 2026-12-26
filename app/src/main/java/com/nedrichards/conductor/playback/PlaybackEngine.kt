@@ -11,7 +11,6 @@ import androidx.media3.cast.Cast
 import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import com.google.android.gms.cast.MediaSeekOptions
@@ -54,9 +53,10 @@ import okhttp3.OkHttpClient
 
 private val routeEpochs = AtomicLong()
 
+/** Coordinates output selection, transfers and serialized commands on the main thread. */
 @OptIn(UnstableApi::class)
 internal class PlaybackEngine(
-    private val context: Context,
+    context: Context,
     private val resolver: StreamResolver,
     reporter: PlaybackReporter,
     private val settings: SettingsRepository,
@@ -70,26 +70,11 @@ internal class PlaybackEngine(
     private val reportingOwner = reportingOwnerId.takeIf(String::isNotBlank)?.let { castIdentity("install\u0000$it") }
     private val phone = PhonePlayback(context, httpClient, resolver, settings) { requireAccount() }
     private val local get() = phone.player
-    private val idle = object : SimpleBasePlayer(context.mainLooper) {
-        override fun getState(): State = State.Builder()
-            .setPlaybackState(Player.STATE_IDLE)
-            .setAvailableCommands(
-                Player.Commands.Builder()
-                    .addAll(
-                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-                        Player.COMMAND_GET_TIMELINE,
-                        Player.COMMAND_GET_METADATA,
-                        Player.COMMAND_GET_AUDIO_ATTRIBUTES,
-                    )
-                    .build(),
-            )
-            .build()
-    }
     private val cast = Cast.getSingletonInstance(context).takeIf { castAvailable }
     private val remote = cast?.let {
         RemoteCastPlayer.Builder(context).setMediaItemConverter(CastSessionConverter).build()
     }
-    private var session: MediaSession? = null
+    private val sessions = PlaybackSession(context, local, remote)
     private var peer: CastPeer? = null
     private val presentation = PlaybackPresentation(
         scope, castAvailable,
@@ -172,7 +157,7 @@ internal class PlaybackEngine(
             connecting = session
             route = RouteKind.SUSPENDED
             awaitConnection(session)
-            syncSession()
+            sessions.sync(route)
             publish()
         }
     }
@@ -212,29 +197,7 @@ internal class PlaybackEngine(
         }
     }
 
-    fun createSession(activity: PendingIntent): MediaSession =
-        MediaSession.Builder(context, sessionPlayer()).setSessionActivity(activity)
-            .setCallback(object : MediaSession.Callback {
-                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                    if (!controller.isTrusted && controller.packageName != context.packageName) {
-                        return MediaSession.ConnectionResult.reject()
-                    }
-                    val commands = Player.Commands.Builder()
-                        .addAll(
-                            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-                            Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
-                            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_NEXT,
-                            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                            Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE,
-                            Player.COMMAND_GET_METADATA, Player.COMMAND_GET_AUDIO_ATTRIBUTES,
-                            Player.COMMAND_GET_DEVICE_VOLUME, Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
-                            Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
-                        )
-                        .build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                        .setAvailablePlayerCommands(commands).build()
-                }
-            }).build().also { session = it }
+    fun createSession(activity: PendingIntent): MediaSession = sessions.create(activity, route)
 
     fun close() {
         if (closed) return
@@ -248,22 +211,10 @@ internal class PlaybackEngine(
         reporting.close()
         remote?.release()
         local.release()
-        idle.release()
+        sessions.close()
     }
 
     private fun currentAccount(): Account? = (account.state.value as? AccountState.SignedIn)?.account
-
-    private fun sessionPlayer(): Player = when (route) {
-        RouteKind.LOCAL -> local
-        RouteKind.CAST -> remote ?: idle
-        else -> idle
-    }
-
-    private fun syncSession() {
-        val session = session ?: return
-        val player = sessionPlayer()
-        if (session.player !== player) session.setPlayer(player)
-    }
 
     private fun beginConnection(session: CastSession) {
         if (route == RouteKind.LOCAL) {
@@ -276,7 +227,7 @@ internal class PlaybackEngine(
         awaitConnection(session)
         routeName = session.castDevice?.friendlyName
         issue = null
-        syncSession()
+        sessions.sync(route)
         publish()
     }
 
@@ -302,7 +253,7 @@ internal class PlaybackEngine(
                 routeRevision = routeEpochs.incrementAndGet()
                 connectionDeadline?.cancel()
                 route = RouteKind.CAST
-                syncSession()
+                sessions.sync(route)
             }
             if (client.idleReason == MediaStatus.IDLE_REASON_ERROR && !pending) issue = Issue.STREAM
             maybeRetryCast()
@@ -346,7 +297,7 @@ internal class PlaybackEngine(
         route = RouteKind.NONE
         routeName = null
         local.pause()
-        syncSession()
+        sessions.sync(route)
         publish()
     }
 
@@ -432,7 +383,7 @@ internal class PlaybackEngine(
         routeRevision = routeEpochs.incrementAndGet()
         route = RouteKind.LOCAL
         routeName = null
-        syncSession()
+        sessions.sync(route)
     }
 
     override suspend fun transferToCast() = runCommand {
@@ -828,6 +779,4 @@ internal class PlaybackEngine(
             },
         )
     }
-
-
 }
