@@ -2,6 +2,8 @@
 // See COPYING and licenses/AdditionRef-Conductor-Cast-Exception.txt.
 package com.nedrichards.conductor.data
 
+import com.nedrichards.conductor.clearAccountSearches
+
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -170,6 +172,7 @@ internal class JellyfinData(context: Context) :
                 val saved = SavedAccount(account, token)
                 val active = newSession(saved, device, authenticated)
                 active.castVerifiedAt = SystemClock.elapsedRealtime()
+                app.clearAccountSearches()
                 vault.save(saved)
                 activate(active)
                 committed = true
@@ -231,6 +234,7 @@ internal class JellyfinData(context: Context) :
             } finally {
                 vault.clear()
                 activate(null)
+                app.clearAccountSearches()
                 clearArtworkCache()
             }
         }
@@ -341,6 +345,7 @@ internal class JellyfinData(context: Context) :
                     if (session === active) {
                         vault.clear()
                         activate(null, expired = true)
+                        app.clearAccountSearches()
                     }
                 }
             }

@@ -201,4 +201,5 @@
     <string name="license_google">Google Play services third-party notices</string>
     <string name="collection_changed">The list changed. Check the refreshed songs and choose again.</string>
     <string name="playlist_partial">Some songs were added. Check the playlist before adding more to avoid duplicates.</string>
+    <string name="operation_busy">Another action is in progress. Wait for it to finish and try again.</string>
 </resources>

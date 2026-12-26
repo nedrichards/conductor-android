@@ -60,7 +60,10 @@ internal class ConductorModel : ViewModel() {
         private set
 
     fun run(@StringRes success: Int? = null, work: suspend () -> Unit) {
-        if (busy) return
+        if (busy) {
+            feedback = R.string.operation_busy
+            return
+        }
         busy = true
         mutationIssue = null
         viewModelScope.launch {

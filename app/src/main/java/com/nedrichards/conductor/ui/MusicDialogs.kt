@@ -41,7 +41,7 @@ internal fun MusicDialogs(
                 TextButton(onClick = {
                     dismiss()
                     model.run(work = dialog.run)
-                }) { Text(stringResource(dialog.button)) }
+                }, enabled = !model.busy) { Text(stringResource(dialog.button)) }
             },
             dismissButton = { TextButton(onClick = ::dismiss) { Text(stringResource(R.string.cancel)) } },
         )
@@ -61,7 +61,7 @@ internal fun MusicDialogs(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = name.isNotBlank(),
+                        enabled = !model.busy && name.isNotBlank(),
                         onClick = {
                             val value = name.trim()
                             dismiss()
