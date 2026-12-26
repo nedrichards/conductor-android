@@ -179,9 +179,13 @@ internal fun IndexedLibrary(
                             )
                         }
                     }
-                    val visibleIndex = state.firstVisibleItemIndex
-                    val visibleLetter = pages[visibleIndex / BrowsePageSize * BrowsePageSize]
-                        ?.getOrNull(visibleIndex % BrowsePageSize)?.indexLetter()
+                    val visibleLetter by remember(state, pages) {
+                        derivedStateOf {
+                            val index = state.firstVisibleItemIndex
+                            pages[index / BrowsePageSize * BrowsePageSize]
+                                ?.getOrNull(index % BrowsePageSize)?.indexLetter()
+                        }
+                    }
                     Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
                         AlphabetRail(
                             letters = if (descending) "ZYXWVUTSRQPONMLKJIHGFEDCBA" else "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -191,7 +195,9 @@ internal fun IndexedLibrary(
                         )
                     }
                 }
-                val visiblePage = state.firstVisibleItemIndex / BrowsePageSize * BrowsePageSize
+                val visiblePage by remember(state) {
+                    derivedStateOf { state.firstVisibleItemIndex / BrowsePageSize * BrowsePageSize }
+                }
                 if ((visiblePage !in pages && error == null) ||
                     (jump != null && jumpError == null && fingerLetter == null)
                 ) {

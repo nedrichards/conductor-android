@@ -3,6 +3,7 @@
 
 package com.nedrichards.conductor.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +39,8 @@ class MiniPlayerTest {
                 )
             }
         }
+        compose.onNodeWithText("Study").assertIsDisplayed()
+        compose.onNodeWithText("Demo quartet").assertIsDisplayed()
         compose.onNodeWithContentDescription("Pause").performClick()
         compose.onNodeWithText("Quiet morning").performClick()
         compose.runOnIdle {

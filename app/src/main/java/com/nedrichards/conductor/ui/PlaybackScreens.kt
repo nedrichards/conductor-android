@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nedrichards.conductor.R
@@ -58,17 +60,21 @@ internal fun MiniPlayer(
         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = open).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_playing), onClick = open).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Art(track.artwork, artwork, Modifier.size(44.dp))
+            Art(track.artwork, artwork, Modifier.size(56.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(track.artist, state.outputLabel()).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    state.outputLabel(), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                track.artist?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
+                }
             }
             PlayButton(state, toggle)
             IconButton(onClick = next, enabled = state.canNext && !state.pending) {
@@ -196,7 +202,7 @@ internal fun QueueScreen(
             }
             val key = "queue-entry-${entry.id}"
             ListItem(
-                headlineContent = { Text(entry.track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                content = { Text(entry.track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 supportingContent = entry.track.artist?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
                 leadingContent = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -334,24 +340,32 @@ private fun Transport(
 @Composable
 private fun ProgressRow(state: PlaybackState, model: ConductorModel, player: PlaybackController) {
     val maximum = state.durationMs.coerceAtLeast(1L)
-    var preview by remember(state.current?.id, maximum) { mutableStateOf<Float?>(null) }
+    var preview by remember(state.routeEpoch, state.current?.id, state.current?.receiverId, maximum) { mutableStateOf<Float?>(null) }
     val marker = preview ?: state.positionMs.toFloat().coerceIn(0f, maximum.toFloat())
     val description = stringResource(R.string.seek)
+    val elapsed = marker.toLong().clockText()
+    val time = stringResource(R.string.seek_position, elapsed, state.durationMs.clockText())
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+        val slider = remember(state.routeEpoch, state.current?.id, state.current?.receiverId, maximum) {
+            SliderState(marker, 0, 0f..maximum.toFloat())
+        }
+        slider.value = marker
         Slider(
-            value = marker,
+            state = slider,
             onValueChange = { preview = it },
             onValueChangeFinished = {
                 val position = preview?.toLong()
                 preview = null
                 if (position != null) model.runControl { player.seek(position) }
             },
-            valueRange = 0f..maximum.toFloat(),
             enabled = state.canSeek && state.durationMs > 0 && !state.pending,
-            modifier = Modifier.semantics { contentDescription = description },
+            modifier = Modifier.semantics {
+                contentDescription = description
+                if (state.durationMs > 0) stateDescription = time
+            },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(marker.toLong().clockText(), style = MaterialTheme.typography.labelMedium)
+            Text(elapsed, style = MaterialTheme.typography.labelMedium)
             if (state.durationMs > 0) Text(state.durationMs.clockText(), style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -360,8 +374,10 @@ private fun ProgressRow(state: PlaybackState, model: ConductorModel, player: Pla
 @Composable
 private fun VolumeControl(state: PlaybackState, player: PlaybackController, model: ConductorModel) {
     val volume = state.volume ?: return
-    var preview by remember(state.routeName, state.route) { mutableStateOf<Float?>(null) }
+    var preview by remember(state.routeEpoch, state.route) { mutableStateOf<Float?>(null) }
     val volumeDescription = stringResource(R.string.volume)
+    val level = preview ?: volume.coerceIn(0f, 1f)
+    val percentage = stringResource(R.string.volume_percentage, (level * 100).roundToInt())
     Row(
         Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -379,15 +395,23 @@ private fun VolumeControl(state: PlaybackState, player: PlaybackController, mode
         } else {
             Icon(Icons.AutoMirrored.Filled.VolumeUp, null, Modifier.padding(end = 12.dp))
         }
+        val slider = remember(state.routeEpoch) { SliderState(level) }
+        slider.value = level
         Slider(
-            value = preview ?: volume.coerceIn(0f, 1f), onValueChange = { preview = it },
+            state = slider,
+            onValueChange = { preview = it },
             onValueChangeFinished = {
                 val desired = preview
                 preview = null
                 if (desired != null) model.runControl { player.setVolume(desired) }
             },
             enabled = !state.pending,
-            modifier = Modifier.weight(1f).semantics { contentDescription = volumeDescription },
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = volumeDescription
+                stateDescription = percentage
+            },
         )
+        Text(percentage, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(start = 8.dp).widthIn(min = 40.dp))
     }
 }

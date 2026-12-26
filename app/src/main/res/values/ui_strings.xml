@@ -72,6 +72,8 @@
     <string name="next_song">Next song</string>
     <string name="previous_song">Previous song</string>
     <string name="seek">Seek position</string>
+    <string name="volume_percentage">%1$d%%</string>
+    <string name="seek_position">%1$s of %2$s</string>
     <string name="volume">Device volume</string>
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
