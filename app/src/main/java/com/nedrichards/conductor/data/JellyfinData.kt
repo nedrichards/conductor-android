@@ -2,6 +2,8 @@
 // See COPYING and licenses/AdditionRef-Conductor-Cast-Exception.txt.
 package com.nedrichards.conductor.data
 
+import com.nedrichards.conductor.clearAccountSearches
+
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -170,6 +172,7 @@ internal class JellyfinData(context: Context) :
                 val saved = SavedAccount(account, token)
                 val active = newSession(saved, device, authenticated)
                 active.castVerifiedAt = SystemClock.elapsedRealtime()
+                app.clearAccountSearches()
                 vault.save(saved)
                 activate(active)
                 committed = true
@@ -231,6 +234,7 @@ internal class JellyfinData(context: Context) :
             } finally {
                 vault.clear()
                 activate(null)
+                app.clearAccountSearches()
                 clearArtworkCache()
             }
         }
@@ -277,6 +281,11 @@ internal class JellyfinData(context: Context) :
 
     override suspend fun setFavourite(item: MusicItem, favourite: Boolean) =
         withSession { setItemFavourite(item, favourite) }
+
+    override suspend fun canEdit(item: MusicItem) = withSession {
+        requireServer(item.serverId)
+        canEditPlaylist(requireUuid(item.id))
+    }
 
     override suspend fun playlists(offset: Int, limit: Int) =
         withSession { catalogue(MusicKind.PLAYLIST, offset, limit) }
@@ -341,6 +350,7 @@ internal class JellyfinData(context: Context) :
                     if (session === active) {
                         vault.clear()
                         activate(null, expired = true)
+                        app.clearAccountSearches()
                     }
                 }
             }
@@ -442,6 +452,12 @@ internal class JellyfinSession(
     val libraryId = account.libraryId?.let(::requireUuid)
     val authorization = AuthorizationHeaderBuilder.buildHeader(
         api.clientInfo.name, api.clientInfo.version, device.id, device.name, saved.token,
+    )
+
+    val genrePages = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<List<Any?>, Pair<Long, org.jellyfin.sdk.model.api.BaseItemDtoQueryResult>>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, Pair<Long, org.jellyfin.sdk.model.api.BaseItemDtoQueryResult>>?) = size > 32
+        },
     )
 
     @Volatile var castVerifiedAt: Long? = null

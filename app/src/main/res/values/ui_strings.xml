@@ -59,7 +59,6 @@
     <string name="remove_playlist_item">Remove from playlist</string>
     <string name="read_only">Read-only playlist</string>
     <string name="no_editable_playlists">No editable playlists yet.</string>
-    <string name="read_only_playlists_hidden">Read-only playlists are hidden.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="move_top">Move to top</string>
@@ -201,4 +200,5 @@
     <string name="license_google">Google Play services third-party notices</string>
     <string name="collection_changed">The list changed. Check the refreshed songs and choose again.</string>
     <string name="playlist_partial">Some songs were added. Check the playlist before adding more to avoid duplicates.</string>
+    <string name="operation_busy">Another action is in progress. Wait for it to finish and try again.</string>
 </resources>

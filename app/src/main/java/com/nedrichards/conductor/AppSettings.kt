@@ -23,6 +23,10 @@ import org.json.JSONArray
 
 private val Context.appPreferences by preferencesDataStore(name = "conductor_settings")
 
+internal suspend fun Context.clearAccountSearches() {
+    appPreferences.edit { it.remove(AppSettings.recent) }
+}
+
 internal class AppSettings(
     context: Context,
     scope: CoroutineScope,
@@ -81,7 +85,7 @@ internal class AppSettings(
         List(values.length().coerceAtMost(12)) { values.getString(it) }
     }.getOrDefault(emptyList())
 
-    private companion object {
+    companion object {
         val theme = stringPreferencesKey("theme")
         val dynamicColour = booleanPreferencesKey("dynamic_colour")
         val format = stringPreferencesKey("playback_format")

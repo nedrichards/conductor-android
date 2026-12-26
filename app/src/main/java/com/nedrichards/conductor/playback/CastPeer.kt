@@ -31,6 +31,8 @@ internal class CastPeer(
     private val changed: () -> Unit,
 ) {
     val queue = client.mediaQueue
+    private val retries = MetadataRetries()
+    private var missing = false
     val mediaById = mutableMapOf<Int, MediaInfo>()
     var metadataRevision = 0L
         private set
@@ -64,6 +66,7 @@ internal class CastPeer(
     private val queueCallback = object : MediaQueue.Callback() {
         override fun itemsReloaded() {
             mediaById.clear()
+            retries.clear()
             metadataRevision++
         }
 
@@ -99,22 +102,29 @@ internal class CastPeer(
         currentId?.let { id -> client.mediaInfo?.let { remember(id, it) } }
         // Details are an SDK cache layered over an authoritative ID list. Fetch missing metadata
         // in small windows and keep already confirmed metadata independently of SDK eviction.
+        retries.retain(currentSet)
+        missing = false
+        val now = android.os.SystemClock.elapsedRealtime()
         var requested = 0
         currentIds.take(MAX_CAST_QUEUE).forEachIndexed { index, id ->
             val cached = queue.getItemAtIndex(index, false)?.media
             if (cached != null) {
                 remember(id, cached)
-            } else if (id !in mediaById && requested < 20) {
-                queue.getItemAtIndex(index, true)
-                requested++
+            } else if (id !in mediaById && retries.available(id)) {
+                if (requested < 20 && retries.request(id, now)) {
+                    requested++
+                    queue.getItemAtIndex(index, true)
+                }
+                if (retries.available(id)) missing = true
             }
         }
         changed()
     }
 
-    fun hasUnfetchedItems(): Boolean = ids.take(MAX_CAST_QUEUE).any { it !in mediaById }
+    fun hasUnfetchedItems(): Boolean = missing
 
     private fun remember(id: Int, info: MediaInfo) {
+        retries.received(id)
         if (mediaById.put(id, info) != info) metadataRevision++
     }
 

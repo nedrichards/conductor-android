@@ -12,7 +12,9 @@ The compile SDK is 37.1 to meet the Compose 1.13 AAR metadata requirement. The a
 
 A MediaSessionService owns ExoPlayer and the Media3 RemoteCastPlayer. The application exposes a stable controller to Compose while the service owns the players. The official Cast picker selects the receiver. The app disables automatic remote-to-local transfer, so session loss cannot restart the phone queue. A new receiver selection does not load tracks. The app issues a separate command after the user chooses to play or explicitly requests a transfer.
 
-The Default Media Receiver is the queue authority. Queue mutations address receiver item IDs and reconcile with receiver callbacks. The service couples Media3 transport and the Cast sender queue API in one adapter. This also keeps token-bearing stream URLs away from UI state and MediaSession projections. [Media3 Cast](https://developer.android.com/media/media3/cast/create-castplayer) · [Cast queueing](https://developers.google.com/cast/docs/android_sender/queueing)
+Media3 1.11.1 defaults to ExoPlayer’s shared receiver (`A12D4273`). The Android label cannot rename it. A [registered Styled Media Receiver](https://developers.google.com/cast/docs/registration) provides the Conductor name without hosting receiver code. The sender can supply its ID via `CastParams.Builder.setReceiverApplicationId`. Changing IDs selects a separate Cast application, so test on an idle device.
+
+The active receiver is the queue authority. Queue mutations address receiver item IDs and reconcile with receiver callbacks. The service couples Media3 transport and the Cast sender queue API in one adapter. This also keeps token-bearing stream URLs away from UI state and MediaSession projections. [Media3 Cast](https://developer.android.com/media/media3/cast/create-castplayer) · [Cast queueing](https://developers.google.com/cast/docs/android_sender/queueing)
 
 The sender application uses the exact 1.11.1 CastParams API. The unversioned Android documentation may describe APIs that differ from the stable artifact. [Media3 1.11.1 source](https://github.com/androidx/media/tree/1.11.1/libraries/cast)
 

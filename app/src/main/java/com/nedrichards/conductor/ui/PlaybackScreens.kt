@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.stateDescription
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nedrichards.conductor.R
 import com.nedrichards.conductor.domain.*
 
@@ -304,7 +305,7 @@ private fun Transport(
         IconToggleButton(
             checked = state.shuffle,
             onCheckedChange = { model.runControl { player.setShuffle(it) } },
-            enabled = controlsAvailable && state.queueEditable && state.queueComplete,
+            enabled = controlsAvailable && state.current != null && state.queueEditable && state.queueComplete,
         ) {
             Icon(Icons.Filled.Shuffle, stringResource(if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off),
                 tint = if (state.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current)
@@ -326,7 +327,7 @@ private fun Transport(
                 val next = RepeatMode.entries[(state.repeat.ordinal + 1) % RepeatMode.entries.size]
                 model.runControl { player.setRepeat(next) }
             },
-            enabled = controlsAvailable,
+            enabled = controlsAvailable && state.current != null && state.queueEditable,
         ) {
             Icon(
                 if (state.repeat == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -341,7 +342,8 @@ private fun Transport(
 private fun ProgressRow(state: PlaybackState, model: ConductorModel, player: PlaybackController) {
     val maximum = state.durationMs.coerceAtLeast(1L)
     var preview by remember(state.routeEpoch, state.current?.id, state.current?.receiverId, maximum) { mutableStateOf<Float?>(null) }
-    val marker = preview ?: state.positionMs.toFloat().coerceIn(0f, maximum.toFloat())
+    val live by player.state.collectAsStateWithLifecycle()
+    val marker = preview ?: live.positionMs.toFloat().coerceIn(0f, maximum.toFloat())
     val description = stringResource(R.string.seek)
     val elapsed = marker.toLong().clockText()
     val time = stringResource(R.string.seek_position, elapsed, state.durationMs.clockText())

@@ -58,6 +58,8 @@ class JellyfinApiTest {
         server.enqueue(result)
         val page = session.catalogue(MusicKind.GENRE, 0, 5)
         assertEquals(listOf("Folk"), page.items.map { it.title })
+        assertEquals(page, session.catalogue(MusicKind.GENRE, 0, 5))
+        assertEquals(2, server.requestCount)
         assertEquals(1, page.total)
         assertNull(page.nextOffset)
         val requests = listOf(server.takeRequest(), server.takeRequest())
@@ -327,6 +329,19 @@ class JellyfinApiTest {
         server.enqueue(status(204))
         server.enqueue(status(503))
         failWith(Issue.PLAYLIST_PARTIAL) { session.addPlaylistTracks(playlist, List(81) { track }) }
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun playlistPageNeedsOneRequestRegardlessOfSize() = fixture { server, session ->
+        val items = (1..40).joinToString(",") {
+            """{"Id":"${java.util.UUID.randomUUID()}","Type":"Playlist","MediaType":"Audio","Name":"List $it"}"""
+        }
+        server.enqueue(json("""{"Items":[$items],"TotalRecordCount":40,"StartIndex":0}"""))
+        repeat(40) { server.enqueue(status(403)) }
+        val page = session.catalogue(MusicKind.PLAYLIST, 0, 40)
+        assertEquals(40, page.items.size)
+        assertEquals(1, server.requestCount)
+        assertEquals(false, session.canEditPlaylist(requireUuid(page.items.first().id)))
         assertEquals(2, server.requestCount)
     }
 

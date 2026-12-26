@@ -257,10 +257,13 @@ internal fun SettingsScreen(
                 TextButton(onClick = {
                     signOut = false
                     model.run {
-                        accounts.signOut(revoke)
-                        model.endSession()
+                        try {
+                            accounts.signOut(revoke)
+                        } finally {
+                            model.endSession()
+                        }
                     }
-                }) { Text(stringResource(R.string.signout)) }
+                }, enabled = !model.busy) { Text(stringResource(R.string.signout)) }
             },
             dismissButton = { TextButton(onClick = { signOut = false }) { Text(stringResource(R.string.cancel)) } },
         )

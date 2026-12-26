@@ -41,7 +41,7 @@ internal fun MusicDialogs(
                 TextButton(onClick = {
                     dismiss()
                     model.run(work = dialog.run)
-                }) { Text(stringResource(dialog.button)) }
+                }, enabled = !model.busy) { Text(stringResource(dialog.button)) }
             },
             dismissButton = { TextButton(onClick = ::dismiss) { Text(stringResource(R.string.cancel)) } },
         )
@@ -61,7 +61,7 @@ internal fun MusicDialogs(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = name.isNotBlank(),
+                        enabled = !model.busy && name.isNotBlank(),
                         onClick = {
                             val value = name.trim()
                             dismiss()
@@ -74,21 +74,43 @@ internal fun MusicDialogs(
         }
         is DialogState.AddToPlaylist -> {
             val page = rememberPaged(dialog) { playlists.playlists(it) }
-            val editablePlaylists = remember(page.items) { page.items.filter(MusicItem::editable) }
-            val ids = dialog.tracks.map(Track::id)
+            val ids = remember(dialog) { dialog.tracks.map(Track::id) }
+            val denied = remember(dialog) { mutableStateMapOf<String, Boolean>() }
+            var checking by remember(dialog) { mutableStateOf<String?>(null) }
             AlertDialog(
                 onDismissRequest = ::dismiss,
                 title = { Text(stringResource(R.string.add_to_playlist)) },
                 text = {
                     LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                        items(editablePlaylists, key = MusicItem::id) { playlist ->
+                        items(page.items, key = MusicItem::id) { playlist ->
                             ListItem(
                                 headlineContent = { Text(playlist.title) },
-                                modifier = Modifier.clickable {
-                                    dismiss()
-                                    model.run(R.string.playlist_added) {
+                                supportingContent = if (playlist.id in denied) {
+                                    { Text(stringResource(R.string.read_only)) }
+                                } else null,
+                                trailingContent = if (checking == playlist.id) {
+                                    { CircularProgressIndicator(Modifier.size(24.dp)) }
+                                } else null,
+                                modifier = Modifier.clickable(enabled = !model.busy && playlist.id !in denied) {
+                                    model.run {
+                                        checking = playlist.id
+                                        val allowed = try {
+                                            playlists.canEdit(playlist)
+                                        } catch (error: ConductorException) {
+                                            if (model.dialog === dialog) dismiss()
+                                            throw error
+                                        } finally {
+                                            checking = null
+                                        }
+                                        if (model.dialog !== dialog) return@run
+                                        if (!allowed) {
+                                            denied[playlist.id] = true
+                                            return@run
+                                        }
+                                        dismiss()
                                         try {
                                             playlists.add(playlist.id, ids)
+                                            model.feedback = R.string.playlist_added
                                         } finally {
                                             model.playlistChanged()
                                         }
@@ -96,13 +118,10 @@ internal fun MusicDialogs(
                                 },
                             )
                         }
-                        if (!page.busy && page.error == null && editablePlaylists.isEmpty()) {
+                        if (!page.busy && page.error == null && page.items.isEmpty()) {
                             item {
                                 Text(
-                                    stringResource(
-                                        if (page.items.isNotEmpty()) R.string.read_only_playlists_hidden
-                                        else R.string.no_editable_playlists,
-                                    ),
+                                    stringResource(R.string.no_editable_playlists),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 8.dp),
@@ -113,7 +132,7 @@ internal fun MusicDialogs(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !model.busy, onClick = {
                         model.dialog = DialogState.Name(R.string.create_and_add, R.string.playlist_created) { name ->
                             playlists.create(name, ids)
                             model.playlistChanged()
@@ -138,6 +157,12 @@ internal fun MusicDialogs(
                     ) {
                         if (state.route != RouteKind.NONE) Text(state.outputLabel(), style = MaterialTheme.typography.titleSmall)
                         if (state.issue == Issue.CAST_CONNECTION_FAILED) ErrorNotice(Issue.CAST_CONNECTION_FAILED)
+                        if (state.route == RouteKind.CONNECTING || state.route == RouteKind.SUSPENDED) {
+                            TextButton(onClick = {
+                                dismiss()
+                                model.runControl { player.disconnectCast(stop = false) }
+                            }) { Text(stringResource(R.string.detach)) }
+                        }
                         if (state.castAvailable) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.select_speaker), modifier = Modifier.weight(1f))

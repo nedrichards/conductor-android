@@ -57,6 +57,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -116,6 +119,7 @@ internal class PlaybackEngine(
     private val audio = context.getSystemService(AudioManager::class.java)
     private var session: MediaSession? = null
     private var peer: CastPeer? = null
+    private var connectionDeadline: Job? = null
     private var connecting: CastSession? = null
     private var route = RouteKind.NONE
     private var routeRevision = routeEpochs.incrementAndGet()
@@ -227,6 +231,7 @@ internal class PlaybackEngine(
             discardPeer()
             connecting = session
             route = RouteKind.SUSPENDED
+            awaitConnection(session)
             syncSession()
             publish()
         }
@@ -344,10 +349,22 @@ internal class PlaybackEngine(
         discardPeer()
         connecting = session
         route = RouteKind.CONNECTING
+        awaitConnection(session)
         routeName = session.castDevice?.friendlyName
         issue = null
         syncSession()
         publish()
+    }
+
+    private fun awaitConnection(session: CastSession) {
+        connectionDeadline = scope.launch {
+            delay(20_000)
+            if (connecting !== session || route == RouteKind.CAST) return@launch
+            disconnected()
+            issue = Issue.CAST_CONNECTION_FAILED
+            publish()
+            if (cast?.currentCastSession === session) cast?.endCurrentSession(false)
+        }
     }
 
     private fun attach(session: CastSession) {
@@ -359,6 +376,7 @@ internal class PlaybackEngine(
             if (connected && route == RouteKind.CONNECTING) {
                 if (BuildConfig.DEBUG) Log.d("ConductorCast", "Cast receiver status received")
                 routeRevision = routeEpochs.incrementAndGet()
+                connectionDeadline?.cancel()
                 route = RouteKind.CAST
                 syncSession()
             }
@@ -390,6 +408,7 @@ internal class PlaybackEngine(
     }
 
     private fun discardPeer() {
+        connectionDeadline?.cancel()
         peer?.close()
         peer = null
         routeRevision = routeEpochs.incrementAndGet()
@@ -595,7 +614,7 @@ internal class PlaybackEngine(
         when (route) {
             RouteKind.LOCAL -> {
                 if (local.mediaItemCount == 0) {
-                    drafts += entries
+                    drafts = if (next) entries + drafts else drafts + entries
                 } else {
                     val prepared = preparePhone(entries)
                     requireRoute(revision)
@@ -610,7 +629,7 @@ internal class PlaybackEngine(
                 val activePeer = requireReadyPeer()
                 val ids = activePeer.ids
                 if (ids.isEmpty() && !activePeer.client.hasMediaSession()) {
-                    drafts += entries
+                    drafts = if (next) entries + drafts else drafts + entries
                 } else {
                     if (!state.value.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
                     if (ids.size + entries.size > MAX_CAST_QUEUE) throw ConductorException(Issue.QUEUE_LIMIT)
@@ -624,7 +643,7 @@ internal class PlaybackEngine(
                 }
             }
 
-            RouteKind.NONE -> drafts += entries
+            RouteKind.NONE -> drafts = if (next) entries + drafts else drafts + entries
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
     }
@@ -699,6 +718,27 @@ internal class PlaybackEngine(
     }
 
     override suspend fun jump(entryId: String) = runCommand {
+        val draftIndex = drafts.indexOfFirst { it.id == entryId }
+        if (draftIndex >= 0 && state.value.queue == drafts) {
+            val revision = routeRevision
+            val selection = drafts
+            when (route) {
+                RouteKind.LOCAL -> {
+                    val sources = preparePhone(selection)
+                    requireRoute(revision)
+                    startPhone(sources, draftIndex, 0, true, RepeatMode.OFF)
+                }
+                RouteKind.CAST -> {
+                    val active = requireReadyPeer()
+                    val batches = prepareCast(selection)
+                    requireRoute(revision)
+                    if (active.ids.isNotEmpty() || active.client.hasMediaSession()) throw ConductorException(Issue.QUEUE_CHANGED)
+                    launchCast(active, batches, selection[draftIndex], 0, true, RepeatMode.OFF)
+                }
+                else -> throw ConductorException(Issue.NO_ROUTE)
+            }
+            return@runCommand
+        }
         when (route) {
             RouteKind.LOCAL -> {
                 val index = phoneEntries().indexOfFirst { it.id == entryId }
@@ -810,10 +850,12 @@ internal class PlaybackEngine(
                 val original = phoneShuffleOrder
                 if (enabled == (original != null) || start !in 0..entries.size) return@runCommand
                 val upcoming = entries.drop(start)
-                val revised = if (enabled) upcoming.shuffled() else original.orEmpty().filter(upcoming::contains)
-                revised.forEachIndexed { offset, id ->
-                    val from = phoneEntries().indexOfFirst { it.id == id }
-                    if (from != start + offset) local.moveMediaItem(from, start + offset)
+                val revised = if (enabled) upcoming.shuffled() else original.orEmpty().filter(upcoming.toHashSet()::contains)
+                if (revised != upcoming) {
+                    val sources = revised.map { phoneMedia.getValue(it).source }
+                    // Leave the active source and its buffered position intact.
+                    local.removeMediaItems(start, entries.size)
+                    local.addMediaSources(sources)
                 }
                 phoneShuffleOrder = if (enabled) upcoming else null
             }
@@ -831,7 +873,7 @@ internal class PlaybackEngine(
                 val upcoming = ids.drop(start)
                 val original = castShuffleOrder.orEmpty()
                 val revised = if (enabled) upcoming.shuffled() else {
-                    original.filter(upcoming::contains) + upcoming.filterNot(original::contains)
+                    original.filter(upcoming.toHashSet()::contains) + upcoming.filterNot(original.toHashSet()::contains)
                 }
                 if (revised.isNotEmpty()) {
                     activePeer.command { queueReorderItems(revised.toIntArray(), MediaQueueItem.INVALID_ITEM_ID, null) }
@@ -1073,12 +1115,16 @@ internal class PlaybackEngine(
         if (needsTick) {
             if (tickerJob?.isActive != true) {
                 tickerJob = scope.launch {
-                    while (true) {
-                        delay(500)
-                        if (route == RouteKind.CAST && peer?.hasUnfetchedItems() == true) {
-                            peer?.refresh()
-                        } else {
-                            publish()
+                    mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { visible ->
+                        if (visible) updatePosition()
+                        while (true) {
+                            val fetching = route == RouteKind.CAST && peer?.hasUnfetchedItems() == true
+                            delay(if (visible || fetching) 500L else 15_000L)
+                            if (route == RouteKind.CAST && peer?.hasUnfetchedItems() == true) {
+                                peer?.refresh()
+                            } else {
+                                updatePosition()
+                            }
                         }
                     }
                 }
@@ -1087,6 +1133,18 @@ internal class PlaybackEngine(
             tickerJob?.cancel()
             tickerJob = null
         }
+    }
+
+    private fun updatePosition() {
+        val snapshot = state.value
+        val position = when (snapshot.route) {
+            RouteKind.LOCAL -> local.currentPosition
+            RouteKind.CAST -> peer?.client?.approximateStreamPosition ?: return
+            else -> return
+        }
+        val updated = snapshot.copy(positionMs = position.coerceAtLeast(0))
+        mutableState.value = updated
+        observePlayback(updated)
     }
 
     private fun localState(): PlaybackState {
