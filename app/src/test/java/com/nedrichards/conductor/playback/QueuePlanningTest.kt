@@ -34,13 +34,14 @@ class QueuePlanningTest {
     @Test
     fun queuedControlsStayOnTheirOriginalOutputAndSeeksStayOnTheirOccurrence() = runTest {
         val song = QueueEntry("first", Track("song", "Song"), 10)
-        val initial = PlaybackState(routeEpoch = 1, current = song)
-        suspend fun attempt(next: PlaybackState, seek: Boolean): Issue? {
+        val queue = listOf(song, song.copy(id = "second", receiverId = 11))
+        val initial = PlaybackState(routeEpoch = 1, current = song, queue = queue)
+        suspend fun attempt(next: PlaybackState, seek: Boolean, edit: Boolean = false): Issue? {
             var state = initial
             val lock = Mutex(locked = true)
             val result = async(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    lock.onPlaybackTarget<Issue?>({ state }, seek) { null }
+                    lock.onPlaybackTarget<Issue?>({ state }, seek, edit) { null }
                 } catch (error: ConductorException) {
                     error.issue
                 }
@@ -53,8 +54,21 @@ class QueuePlanningTest {
         val duplicate = initial.copy(current = song.copy(id = "second", receiverId = 11))
         assertEquals(Issue.QUEUE_CHANGED, attempt(duplicate, true))
         assertEquals(Issue.QUEUE_CHANGED, attempt(initial.copy(current = song.copy(receiverId = 12)), true))
+        assertEquals(Issue.QUEUE_CHANGED, attempt(initial.copy(queue = queue.reversed()), false, edit = true))
+        assertNull(attempt(initial.copy(queue = queue.map { it.copy() }), false, edit = true))
         assertNull(attempt(duplicate, false))
         assertNull(attempt(initial.copy(positionMs = 500), true))
+    }
+
+    @Test
+    fun staleReceiverOrderOrAdvancedTrackBlocksIndexBasedEdits() {
+        val first = QueueEntry("first", Track("song", "Song"), 10)
+        val state = PlaybackState(current = first, queue = listOf(first, first.copy(id = "second", receiverId = 11)))
+        state.requireReceiverOrder(listOf(10, 11), 10)
+        for ((ids, current) in listOf(listOf(11, 10) to 10, listOf(10) to 10, listOf(10, 11) to 11)) {
+            val error = runCatching { state.requireReceiverOrder(ids, current) }.exceptionOrNull()
+            assertEquals(Issue.QUEUE_CHANGED, (error as ConductorException).issue)
+        }
     }
 
     @Test

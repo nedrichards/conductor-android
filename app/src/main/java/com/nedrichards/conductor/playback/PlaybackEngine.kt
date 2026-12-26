@@ -316,10 +316,11 @@ internal class PlaybackEngine(
     private suspend fun <T> runCommand(
         showPending: Boolean = true,
         requireSameTrack: Boolean = false,
+        requireSameQueue: Boolean = false,
         block: suspend () -> T,
     ): T =
         withContext(Dispatchers.Main.immediate) {
-            mutations.onPlaybackTarget({ state.value }, requireSameTrack) {
+            mutations.onPlaybackTarget({ state.value }, requireSameTrack, requireSameQueue) {
                 if (closed) throw ConductorException(Issue.NO_ROUTE)
                 if (showPending) pending = true
                 issue = null
@@ -591,7 +592,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun move(entryId: String, toIndex: Int) = runCommand {
+    override suspend fun move(entryId: String, toIndex: Int) = runCommand(requireSameQueue = true) {
         val snapshot = state.value
         val from = snapshot.queue.indexOfFirst { it.id == entryId }
         if (from < 0 || toIndex !in snapshot.queue.indices) throw ConductorException(Issue.NOT_FOUND)
@@ -603,7 +604,7 @@ internal class PlaybackEngine(
                 phone.move(from, toIndex)
             }
             route == RouteKind.CAST -> {
-                castQueue.move(requireReadyPeer(), castId(entryId), from, toIndex)
+                castQueue.move(requireReadyPeer(), snapshot, castId(entryId), from, toIndex)
             }
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
@@ -626,7 +627,7 @@ internal class PlaybackEngine(
         }
     }
 
-    override suspend fun clearUpcoming() = runCommand {
+    override suspend fun clearUpcoming() = runCommand(requireSameTrack = true, requireSameQueue = true) {
         val snapshot = state.value
         val currentIndex = snapshot.queue.indexOfFirst { it.id == snapshot.current?.id }
         if (currentIndex < 0) {
@@ -641,7 +642,7 @@ internal class PlaybackEngine(
             }
             RouteKind.CAST -> {
                 if (!snapshot.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
-                castQueue.clearUpcoming(requireReadyPeer(), currentIndex)
+                castQueue.clearUpcoming(requireReadyPeer(), snapshot, currentIndex)
             }
             else -> throw ConductorException(Issue.NO_ROUTE)
         }

@@ -9,6 +9,7 @@ import com.nedrichards.conductor.domain.Account
 import com.nedrichards.conductor.domain.ConductorException
 import com.nedrichards.conductor.domain.Issue
 import com.nedrichards.conductor.domain.PlaybackFormat
+import com.nedrichards.conductor.domain.PlaybackState
 import com.nedrichards.conductor.domain.QueueEntry
 import com.nedrichards.conductor.domain.QueueOperation
 import com.nedrichards.conductor.domain.RepeatMode
@@ -80,8 +81,10 @@ internal class CastQueueController(
         castShuffleOrder = null
     }
 
-    suspend fun move(activePeer: CastPeer, moving: Int, from: Int, toIndex: Int) {
-        val newOrder = activePeer.ids.moved(from, toIndex)
+    suspend fun move(activePeer: CastPeer, snapshot: PlaybackState, moving: Int, from: Int, toIndex: Int) {
+        val ids = activePeer.ids
+        snapshot.requireReceiverOrder(ids)
+        val newOrder = ids.moved(from, toIndex)
         val anchor = newOrder.getOrNull(toIndex + 1) ?: MediaQueueItem.INVALID_ITEM_ID
         activePeer.command { queueReorderItems(intArrayOf(moving), anchor, null) }
         activePeer.waitForOrder(newOrder)
@@ -95,9 +98,11 @@ internal class CastQueueController(
         castShuffleOrder = null
     }
 
-    suspend fun clearUpcoming(activePeer: CastPeer, currentIndex: Int) {
-        val expected = activePeer.ids.take(currentIndex + 1)
-        val remove = activePeer.ids.drop(currentIndex + 1).toIntArray()
+    suspend fun clearUpcoming(activePeer: CastPeer, snapshot: PlaybackState, currentIndex: Int) {
+        val ids = activePeer.ids
+        snapshot.requireReceiverOrder(ids, activePeer.currentId)
+        val expected = ids.take(currentIndex + 1)
+        val remove = ids.drop(currentIndex + 1).toIntArray()
         if (remove.isNotEmpty()) {
             activePeer.command { queueRemoveItems(remove, null) }
             activePeer.waitForOrder(expected)
@@ -113,7 +118,7 @@ internal class CastQueueController(
         }
         val ids = activePeer.ids
         val start = (activePeer.currentId?.let(ids::indexOf) ?: -1) + 1
-        if (start == 0 || enabled == (shuffled)) return
+        if (start == 0 || enabled == shuffled) return
         val upcoming = ids.drop(start)
         val original = castShuffleOrder.orEmpty()
         val revised = if (enabled) upcoming.shuffled() else {

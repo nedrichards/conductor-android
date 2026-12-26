@@ -14,12 +14,20 @@ import kotlinx.coroutines.sync.withLock
 internal suspend fun <T> Mutex.onPlaybackTarget(
     snapshot: () -> PlaybackState,
     requireSameTrack: Boolean,
+    requireSameQueue: Boolean = false,
     action: suspend () -> T,
 ): T {
     val requested = snapshot()
     return withLock {
         val active = snapshot()
         if (active.routeEpoch != requested.routeEpoch) throw ConductorException(Issue.ROUTE_CHANGED)
+        if (requireSameQueue && requested.queue !== active.queue &&
+            (requested.queue.size != active.queue.size || requested.queue.indices.any { index ->
+                val before = requested.queue[index]
+                val after = active.queue[index]
+                before.id != after.id || before.receiverId != after.receiverId
+            })
+        ) throw ConductorException(Issue.QUEUE_CHANGED)
         if (requireSameTrack && (requested.current?.id != active.current?.id ||
                 requested.current?.receiverId != active.current?.receiverId)
         ) throw ConductorException(Issue.QUEUE_CHANGED)
@@ -99,4 +107,11 @@ internal class MetadataRetries {
     fun received(id: Int) { attempts.remove(id) }
     fun retain(ids: Set<Int>) { attempts.keys.retainAll(ids) }
     fun clear() = attempts.clear()
+}
+
+/** The SDK may already have a newer queue than the last published snapshot. */
+internal fun PlaybackState.requireReceiverOrder(ids: List<Int>, currentId: Int? = current?.receiverId) {
+    if (currentId != current?.receiverId || ids.size != queue.size ||
+        ids.indices.any { ids[it] != queue[it].receiverId }
+    ) throw ConductorException(Issue.QUEUE_CHANGED)
 }
