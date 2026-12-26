@@ -199,4 +199,6 @@
     <string name="license_slf4j">SLF4J MIT License</string>
     <string name="issue_ambiguous_playlist_entry">Jellyfin gives some repeated tracks the same entry ID. You can play each occurrence, but moving or removing one could change the others.</string>
     <string name="license_google">Google Play services third-party notices</string>
+    <string name="collection_changed">The list changed. Check the refreshed songs and choose again.</string>
+    <string name="playlist_partial">Some songs were added. Check the playlist before adding more to avoid duplicates.</string>
 </resources>

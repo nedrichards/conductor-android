@@ -340,6 +340,22 @@ class ConductorJourneyTest {
         compose.runOnIdle { assertEquals(listOf("play"), receiver.commands) }
     }
 
+    @Test
+    fun changedPlaylistDoesNotPlayAnotherSongAtTheOldIndex() {
+        val second = fixtureTrack.copy(id = "second", title = "Second song")
+        val server = FixtureServer(AccountState.SignedIn(fixtureAccount), initialPlaylist = listOf(
+            PlaylistEntry("a", fixtureTrack), PlaylistEntry("b", second),
+        ))
+        receiver.replaceReceiverState(emptyList(), null)
+        launch(server)
+        compose.onNodeWithTag("destination-playlists").performClick()
+        compose.onNodeWithText("Test playlist").performClick()
+        compose.onNodeWithText(second.title).assertExists()
+        compose.runOnIdle { server.playlistEntries.reverse() }
+        compose.onNodeWithText(second.title).performClick()
+        compose.runOnIdle { assertEquals(emptyList<String>(), receiver.commands) }
+    }
+
     private fun launch(server: FixtureServer) {
         compose.setContent {
             ConductorApp(

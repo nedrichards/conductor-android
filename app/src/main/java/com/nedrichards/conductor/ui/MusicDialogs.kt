@@ -87,8 +87,11 @@ internal fun MusicDialogs(
                                 modifier = Modifier.clickable {
                                     dismiss()
                                     model.run(R.string.playlist_added) {
-                                        playlists.add(playlist.id, ids)
-                                        model.playlistChanged()
+                                        try {
+                                            playlists.add(playlist.id, ids)
+                                        } finally {
+                                            model.playlistChanged()
+                                        }
                                     }
                                 },
                             )

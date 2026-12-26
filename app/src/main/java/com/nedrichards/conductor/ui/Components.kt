@@ -83,6 +83,8 @@ internal fun Issue.label(): Int = when (this) {
     Issue.QUEUE_PARTIAL -> R.string.issue_queue_partial
     Issue.QUEUE_LIMIT -> R.string.issue_queue_limit
     Issue.AMBIGUOUS_PLAYLIST_ENTRY -> R.string.issue_ambiguous_playlist_entry
+    Issue.COLLECTION_CHANGED -> R.string.collection_changed
+    Issue.PLAYLIST_PARTIAL -> R.string.playlist_partial
     Issue.PLAYBACK -> R.string.issue_playback
     Issue.STREAM -> R.string.issue_stream
     Issue.TIMEOUT -> R.string.issue_timeout

@@ -139,7 +139,7 @@ private fun LazyListScope.trackRows(item: MusicItem, page: Paged<Track>, artwork
             Heading(stringResource(R.string.disc_number, disc))
         }
         TrackRow(track, artwork, actions.menu(track.musicItem(), track)) {
-            actions.select(item, SelectionAction.PLAY, offset = index)
+            actions.select(item, SelectionAction.PLAY, expectedOrder = page.items.map { it.id }, offset = index)
         }
     }
     item { PageEnd(page, auto = true) }
@@ -199,7 +199,7 @@ private fun LazyListScope.playlistRows(
             modifier = Modifier.testTag(key).reorderPosition(drag, key, order)
                 .reorderActions(reorder),
             handle = handle,
-        ) { actions.select(item, SelectionAction.PLAY, offset = index) }
+        ) { actions.select(item, SelectionAction.PLAY, expectedOrder = page.items.map { it.id }, offset = index) }
     }
     item { PageEnd(page, auto = true) }
 }

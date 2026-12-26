@@ -61,8 +61,17 @@ internal suspend fun JellyfinSession.addPlaylistTracks(playlistId: String, track
     val tracks = trackIds.map(::requireUuid)
     // IDs are sent in the query. Keep each request comfortably below the default
     // request line limit and never replay a mutation after an uncertain result.
-    for (chunk in tracks.chunked(80)) {
-        PlaylistApi(api).addItemToPlaylist(id, ids = chunk, userId = userId)
+    var confirmed = 0
+    tracks.chunked(80).forEach { chunk ->
+        try {
+            PlaylistApi(api).addItemToPlaylist(id, ids = chunk, userId = userId)
+            confirmed += chunk.size
+        } catch (error: Exception) {
+            if (confirmed == 0 || error is kotlinx.coroutines.CancellationException ||
+                error is InvalidStatusException && error.status == 401
+            ) throw error
+            throw ConductorException(Issue.PLAYLIST_PARTIAL)
+        }
     }
 }
 

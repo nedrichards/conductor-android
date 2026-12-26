@@ -145,7 +145,7 @@ internal class MusicActions(
         return options
     }
 
-    fun select(item: MusicItem, action: SelectionAction, selected: Track? = null, offset: Int = 0) {
+    fun select(item: MusicItem, action: SelectionAction, selected: Track? = null, offset: Int = 0, expectedOrder: List<String>? = null) {
         val requestedOutput = playback.snapshot()
         val start = if (BuildConfig.DEBUG && action == SelectionAction.PLAY && requestedOutput.route == RouteKind.CAST) {
             SystemClock.elapsedRealtime()
@@ -161,8 +161,12 @@ internal class MusicActions(
                 action == SelectionAction.MIX -> library.instantMix(item)
                 item.kind == MusicKind.TRACK && selected != null -> listOf(selected)
                 item.kind == MusicKind.PLAYLIST ->
-                    readAll { playlists.entries(item.id, it) }.map(PlaylistEntry::track)
-                else -> readAll { library.tracks(item, it) }
+                    readAll { playlists.entries(item.id, it) }.also { entries ->
+                        verifySelection(expectedOrder, entries.map { it.id })
+                    }.map(PlaylistEntry::track)
+                else -> readAll { library.tracks(item, it) }.also { tracks ->
+                    verifySelection(expectedOrder, tracks.map { it.id })
+                }
             }
             start?.let {
                 Log.d("ConductorTiming", "Cast selection resolved tracks=${tracks.size} elapsedMs=${SystemClock.elapsedRealtime() - it}")
@@ -178,10 +182,18 @@ internal class MusicActions(
                     playback.enqueue(tracks, next = action == SelectionAction.NEXT, expectedRouteEpoch = requestedOutput.routeEpoch)
                 }
                 else -> playOrConfirm(
-                    PlaySelection(tracks, offset.coerceIn(tracks.indices), action == SelectionAction.SHUFFLE),
+                    PlaySelection(tracks, offset, action == SelectionAction.SHUFFLE),
                     requestedOutput,
                 )
             }
+        }
+    }
+
+    private fun verifySelection(expected: List<String>?, actual: List<String>) {
+        if (expected != null && actual.take(expected.size) != expected) {
+            model.playlistChanged()
+            model.favouriteChanged()
+            throw ConductorException(Issue.COLLECTION_CHANGED)
         }
     }
 

@@ -323,6 +323,13 @@ class JellyfinApiTest {
         assertNull(request.url.query)
     }
 
+    @Test fun reportsPartialPlaylistWithoutReplayingConfirmedBatch() = fixture { server, session ->
+        server.enqueue(status(204))
+        server.enqueue(status(503))
+        failWith(Issue.PLAYLIST_PARTIAL) { session.addPlaylistTracks(playlist, List(81) { track }) }
+        assertEquals(2, server.requestCount)
+    }
+
     private fun fixture(
         selected: Boolean = true,
         block: suspend (MockWebServer, JellyfinSession) -> Unit,
