@@ -50,6 +50,9 @@ import com.nedrichards.conductor.domain.SettingsRepository
 import com.nedrichards.conductor.domain.StreamResolver
 import com.nedrichards.conductor.domain.StreamRoute
 import com.nedrichards.conductor.domain.Track
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,19 +61,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.roundToInt
 
 private val routeEpochs = AtomicLong()
 
@@ -133,7 +133,7 @@ internal class PlaybackEngine(
         operation = value
         mutableState.value = state.value.copy(operation = value)
     }
-    private var drafts = emptyList<QueueEntry>()
+    private val draft = DraftQueue()
     private val phoneMedia = mutableMapOf<String, LocalMedia>()
     private var phoneWasPlaying = false
     private val phoneFallbacks = mutableSetOf<String>()
@@ -275,7 +275,7 @@ internal class PlaybackEngine(
                 if (updated?.serverId != previous?.serverId || updated?.userId != previous?.userId) {
                     routeRevision = routeEpochs.incrementAndGet()
                     reporting.clear()
-                    drafts = emptyList()
+                    draft.clear()
                     phoneMedia.clear()
                     phoneFallbacks.clear()
                     castFallback = null
@@ -577,7 +577,7 @@ internal class PlaybackEngine(
         val (entries, index) = shuffledSelection(occurrences(tracks), startIndex, shuffle)
         when (route) {
             RouteKind.LOCAL -> {
-                if (!replaceConfirmed && (local.mediaItemCount != 0 || drafts.isNotEmpty())) throw ConductorException(Issue.QUEUE_CHANGED)
+                if (!replaceConfirmed && (local.mediaItemCount != 0 || draft.entries.isNotEmpty())) throw ConductorException(Issue.QUEUE_CHANGED)
                 val sources = preparePhone(entries)
                 requireRoute(revision)
                 startPhone(sources, index, 0, true, RepeatMode.OFF)
@@ -622,7 +622,7 @@ internal class PlaybackEngine(
         when (route) {
             RouteKind.LOCAL -> {
                 if (local.mediaItemCount == 0) {
-                    drafts = if (next) entries + drafts else drafts + entries
+                    draft.enqueue(entries, next)
                 } else {
                     val prepared = preparePhone(entries)
                     requireRoute(revision)
@@ -637,7 +637,7 @@ internal class PlaybackEngine(
                 val activePeer = requireReadyPeer()
                 val ids = activePeer.ids
                 if (ids.isEmpty() && !activePeer.client.hasMediaSession()) {
-                    drafts = if (next) entries + drafts else drafts + entries
+                    draft.enqueue(entries, next)
                 } else {
                     if (!state.value.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
                     if (ids.size + entries.size > MAX_CAST_QUEUE) throw ConductorException(Issue.QUEUE_LIMIT)
@@ -651,7 +651,7 @@ internal class PlaybackEngine(
                 }
             }
 
-            RouteKind.NONE -> drafts = if (next) entries + drafts else drafts + entries
+            RouteKind.NONE -> draft.enqueue(entries, next)
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
     }
@@ -661,8 +661,8 @@ internal class PlaybackEngine(
         val revision = routeRevision
         when (route) {
             RouteKind.LOCAL -> when {
-                local.mediaItemCount == 0 && drafts.isNotEmpty() -> {
-                    val sources = preparePhone(drafts)
+                local.mediaItemCount == 0 && draft.entries.isNotEmpty() -> {
+                    val sources = preparePhone(draft.entries)
                     requireRoute(revision)
                     startPhone(sources, 0, 0, true, RepeatMode.OFF)
                 }
@@ -678,9 +678,9 @@ internal class PlaybackEngine(
             RouteKind.CAST -> {
                 val activePeer = requireReadyPeer()
                 if (activePeer.ids.isEmpty() && !activePeer.client.hasMediaSession()) {
-                    if (drafts.isEmpty()) throw ConductorException(Issue.NOT_FOUND)
-                    val selected = drafts.first()
-                    val batches = prepareCast(drafts)
+                    if (draft.entries.isEmpty()) throw ConductorException(Issue.NOT_FOUND)
+                    val selected = draft.entries.first()
+                    val batches = prepareCast(draft.entries)
                     requireRoute(revision)
                     if (activePeer.ids.isNotEmpty() || activePeer.client.hasMediaSession()) throw ConductorException(Issue.QUEUE_CHANGED)
                     launchCast(activePeer, batches, selected, 0, true, RepeatMode.OFF)
@@ -726,10 +726,10 @@ internal class PlaybackEngine(
     }
 
     override suspend fun jump(entryId: String) = runCommand {
-        val draftIndex = drafts.indexOfFirst { it.id == entryId }
-        if (draftIndex >= 0 && state.value.queue == drafts) {
+        val draftIndex = draft.entries.indexOfFirst { it.id == entryId }
+        if (draftIndex >= 0 && state.value.queue == draft.entries) {
             val revision = routeRevision
-            val selection = drafts
+            val selection = draft.entries
             when (route) {
                 RouteKind.LOCAL -> {
                     val sources = preparePhone(selection)
@@ -770,7 +770,7 @@ internal class PlaybackEngine(
         if (from == toIndex) return@runCommand
         when {
             snapshot.queue.all { it.receiverId == null } && (route != RouteKind.LOCAL || local.mediaItemCount == 0) ->
-                drafts = drafts.moved(from, toIndex)
+                draft.move(from, toIndex)
             route == RouteKind.LOCAL -> {
                 local.moveMediaItem(from, toIndex)
                 phoneShuffleOrder = null
@@ -794,7 +794,7 @@ internal class PlaybackEngine(
         if (index < 0) throw ConductorException(Issue.NOT_FOUND)
         when {
             snapshot.queue[index].receiverId == null && (route != RouteKind.LOCAL || local.mediaItemCount == 0) ->
-                drafts = drafts.filterNot { it.id == entryId }
+                draft.remove(entryId)
             route == RouteKind.LOCAL -> {
                 local.removeMediaItem(index)
                 phoneMedia.remove(entryId)
@@ -817,7 +817,7 @@ internal class PlaybackEngine(
         val currentIndex = snapshot.queue.indexOfFirst { it.id == snapshot.current?.id }
         if (currentIndex < 0) {
             if (snapshot.queue.all { it.receiverId == null } && (route != RouteKind.LOCAL || local.mediaItemCount == 0)) {
-                drafts = emptyList()
+                draft.clear()
             }
             return@runCommand
         }
@@ -957,7 +957,7 @@ internal class PlaybackEngine(
     private fun startPhone(media: List<LocalMedia>, index: Int, position: Long, shouldPlay: Boolean, repeat: RepeatMode) {
         phoneShuffleOrder = null
         phoneFallbacks.clear()
-        drafts = emptyList()
+        draft.clear()
         replacePhoneSources(media, index, position, shouldPlay, repeat)
     }
 
@@ -1009,7 +1009,7 @@ internal class PlaybackEngine(
         showOperation(QueueOperation.WAITING)
         activePeer.load(first, first.indexOfFirst { it.occurrence == selected.id }, position, repeat, false)
         requireRoute(revision)
-        drafts = emptyList()
+        draft.clear()
         val firstId = activePeer.ids.firstOrNull() ?: throw ConductorException(Issue.QUEUE_CHANGED)
         val expectedCurrent = activePeer.currentId ?: throw ConductorException(Issue.QUEUE_CHANGED)
         val insertions = before.map { Insertion(it, firstId) } + after.map { Insertion(it, before = null) }
@@ -1070,7 +1070,7 @@ internal class PlaybackEngine(
                     if (fallback.encodedBytes > CAST_MESSAGE_BUDGET) throw ConductorException(Issue.QUEUE_LIMIT)
                     val position = activePeer.client.approximateStreamPosition.coerceAtLeast(0)
                     activePeer.load(listOf(fallback), 0, position, candidate.repeat, candidate.shouldPlay)
-                    drafts = emptyList()
+                    draft.clear()
                 }
             } catch (_: ConductorException) {
                 issue = Issue.STREAM
@@ -1101,7 +1101,7 @@ internal class PlaybackEngine(
         val snapshot = when {
             route == RouteKind.CAST && currentPeer != null -> castState(currentPeer)
             route == RouteKind.LOCAL -> localState()
-            else -> PlaybackState(route = route, routeName = routeName, queue = drafts, queueEditable = route == RouteKind.NONE)
+            else -> PlaybackState(route = route, routeName = routeName, queue = draft.entries, queueEditable = route == RouteKind.NONE)
         }.copy(
             issue = issue ?: if (cast?.castContextLoadFailure != null && route == RouteKind.CONNECTING) Issue.CAST_UNAVAILABLE else null,
             pending = pending,
@@ -1171,7 +1171,7 @@ internal class PlaybackEngine(
         }
         return PlaybackState(
             route = RouteKind.LOCAL,
-            queue = entries.ifEmpty { drafts },
+            queue = entries.ifEmpty { draft.entries },
             current = current,
             status = when {
                 local.isPlaying -> PlayStatus.PLAYING
@@ -1184,7 +1184,7 @@ internal class PlaybackEngine(
             durationMs = duration,
             repeat = local.repeatMode.toRepeat(),
             shuffle = phoneShuffleOrder != null,
-            canPlay = entries.isNotEmpty() || drafts.isNotEmpty(),
+            canPlay = entries.isNotEmpty() || draft.entries.isNotEmpty(),
             canSeek = current != null && duration > 0 && local.isCurrentMediaItemSeekable,
             canPrevious = current != null && local.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS),
             canNext = local.hasNextMediaItem(),
@@ -1211,7 +1211,7 @@ internal class PlaybackEngine(
             ?.takeIf(Float::isFinite)?.coerceIn(0f, 1f)
         return PlaybackState(
             route = RouteKind.CAST, routeName = routeName,
-            queue = if (ids.isEmpty() && !active) drafts else items.map(ObservedCastItem::entry),
+            queue = if (ids.isEmpty() && !active) draft.entries else items.map(ObservedCastItem::entry),
             totalQueueSize = ids.size.takeIf { active || ids.isNotEmpty() },
             queueComplete = complete,
             queueEditable = complete && items.all(ObservedCastItem::owned),
@@ -1231,7 +1231,7 @@ internal class PlaybackEngine(
                 else -> RepeatMode.OFF
             },
             shuffle = castShuffleOrder != null || repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE,
-            canPlay = current != null || (ids.isEmpty() && !active && drafts.isNotEmpty()),
+            canPlay = current != null || (ids.isEmpty() && !active && draft.entries.isNotEmpty()),
             canTransferToCast = complete && !active && ids.isEmpty() && local.mediaItemCount > 0,
             canSeek = current != null && duration > 0 && remote?.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) == true,
             canPrevious = index > 0 || (index == 0 && ids.size > 1 && repeatsAll),
