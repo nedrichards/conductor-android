@@ -181,7 +181,7 @@ internal fun MusicDialogs(
                                     when {
                                         dialog.selection != null -> actions.playOrConfirm(dialog.selection, checked)
                                         checked.queue.map(QueueEntry::track) == dialog.draft?.tracks &&
-                                            checked.current == null -> player.togglePlay(checked.routeEpoch)
+                                            checked.current == null -> actions.toggleOn(checked)
                                         dialog.draft != null -> actions.playOrConfirm(dialog.draft, checked)
                                     }
                                 }
@@ -190,7 +190,7 @@ internal fun MusicDialogs(
                         if (state.canTransferToCast && !choosingForPlay) {
                             FilledTonalButton(enabled = !outputBusy, onClick = {
                                 dismiss()
-                                model.run { player.transferToCast() }
+                                model.run { actions.withCastConsent(state) { player.transferToCast() } }
                             }) { Text(stringResource(R.string.continue_on_speaker)) }
                         }
                         if (state.route != RouteKind.LOCAL || choosingForPlay) {
@@ -205,7 +205,7 @@ internal fun MusicDialogs(
                                         when {
                                             dialog.selection != null -> actions.playOrConfirm(dialog.selection, checked)
                                             dialog.draft != null && checked.queue.map(QueueEntry::track) == dialog.draft.tracks &&
-                                                checked.current == null -> player.togglePlay(checked.routeEpoch)
+                                                checked.current == null -> actions.toggleOn(checked)
                                             dialog.draft != null -> actions.playOrConfirm(dialog.draft, checked)
                                         }
                                     }

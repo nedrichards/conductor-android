@@ -104,6 +104,7 @@ class ConductorException(val issue: Issue) : Exception(issue.name)
 data class QueueEntry(val id: String, val track: Track, val receiverId: Int? = null)
 
 enum class RouteKind { NONE, LOCAL, CONNECTING, CAST, SUSPENDED }
+enum class QueueOperation { PREPARING, WAITING, ADDING, RECONCILING }
 enum class PlayStatus { IDLE, BUFFERING, PAUSED, PLAYING, ENDED }
 enum class RepeatMode { OFF, ALL, ONE }
 
@@ -130,6 +131,7 @@ data class PlaybackState(
     val canPrevious: Boolean = false,
     val canNext: Boolean = false,
     val pending: Boolean = false,
+    val operation: QueueOperation? = null,
     val issue: Issue? = null,
     val canResumeQueue: Boolean = false,
 )

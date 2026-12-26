@@ -9,6 +9,7 @@ interface AccountRepository {
     suspend fun signIn(request: LoginRequest)
     suspend fun selectLibrary(id: String?)
     suspend fun setCastEndpoint(url: String?, allowHttp: Boolean, allowCastToken: Boolean)
+    suspend fun allowCasting(expected: Account)
     suspend fun checkConnection()
     suspend fun signOut(revoke: Boolean)
 }

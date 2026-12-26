@@ -68,6 +68,11 @@ internal class FixtureServer(
         ))
     }
 
+    override suspend fun allowCasting(expected: Account) {
+        check(state.value == AccountState.SignedIn(expected))
+        state.value = AccountState.SignedIn(expected.copy(allowCastToken = true))
+    }
+
     override suspend fun checkConnection() = Unit
 
     override suspend fun signOut(revoke: Boolean) {

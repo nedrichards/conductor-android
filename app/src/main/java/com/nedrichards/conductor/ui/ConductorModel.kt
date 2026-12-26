@@ -52,6 +52,8 @@ internal class ConductorModel : ViewModel() {
     var dialog by mutableStateOf<DialogState?>(null)
     var busy by mutableStateOf(false)
         private set
+    var loadingSelection by mutableStateOf(false)
+        private set
     var feedback by mutableStateOf<Int?>(null)
     var mutationIssue by mutableStateOf<Issue?>(null)
     var playlistRevision by mutableIntStateOf(0)
@@ -59,12 +61,13 @@ internal class ConductorModel : ViewModel() {
     var favouriteRevision by mutableIntStateOf(0)
         private set
 
-    fun run(@StringRes success: Int? = null, work: suspend () -> Unit) {
+    fun run(@StringRes success: Int? = null, selection: Boolean = false, work: suspend () -> Unit) {
         if (busy) {
             feedback = R.string.operation_busy
             return
         }
         busy = true
+        loadingSelection = selection
         mutationIssue = null
         viewModelScope.launch {
             try {
@@ -76,6 +79,7 @@ internal class ConductorModel : ViewModel() {
                 mutationIssue = failure.issue()
             } finally {
                 busy = false
+                loadingSelection = false
             }
         }
     }
@@ -113,6 +117,12 @@ internal class ConductorModel : ViewModel() {
         mutationIssue = null
     }
 
+    fun refreshCatalogue() {
+        pages.clear()
+        playlistChanged()
+        favouriteChanged()
+    }
+
     fun playlistChanged() { playlistRevision++ }
     fun favouriteChanged() { favouriteRevision++ }
 }
@@ -123,6 +133,8 @@ internal class MusicActions(
     private val playlists: PlaylistRepository,
     private val playback: PlaybackController,
     private val replaceMessage: String,
+    private val accounts: AccountRepository,
+    private val consent: String,
 ) {
     fun menu(item: MusicItem, selected: Track? = null): List<MenuAction> {
         val options = mutableListOf(
@@ -153,13 +165,7 @@ internal class MusicActions(
         val start = if (BuildConfig.DEBUG && action == SelectionAction.PLAY && requestedOutput.route == RouteKind.CAST) {
             SystemClock.elapsedRealtime()
         } else null
-        model.run(
-            when (action) {
-                SelectionAction.NEXT -> R.string.added_next
-                SelectionAction.APPEND -> R.string.added_queue
-                else -> null
-            },
-        ) {
+        model.run(selection = true) {
             val limit = if (requestedOutput.route == RouteKind.CAST && action != SelectionAction.PLAYLIST) {
                 val occupied = if (action == SelectionAction.NEXT || action == SelectionAction.APPEND) {
                     requestedOutput.queue.size
@@ -192,7 +198,11 @@ internal class MusicActions(
                 SelectionAction.PLAYLIST -> model.dialog = DialogState.AddToPlaylist(tracks)
                 SelectionAction.NEXT, SelectionAction.APPEND -> {
                     if (!requestedOutput.sameOutput(playback.snapshot())) throw ConductorException(Issue.ROUTE_CHANGED)
-                    playback.enqueue(tracks, next = action == SelectionAction.NEXT, expectedRouteEpoch = requestedOutput.routeEpoch)
+                    withCastConsent(requestedOutput) {
+                        val next = action == SelectionAction.NEXT
+                        playback.enqueue(tracks, next = next, expectedRouteEpoch = requestedOutput.routeEpoch)
+                        model.feedback = if (next) R.string.added_next else R.string.added_queue
+                    }
                 }
                 else -> playOrConfirm(
                     PlaySelection(tracks, offset, action == SelectionAction.SHUFFLE),
@@ -210,12 +220,37 @@ internal class MusicActions(
         }
     }
 
+    suspend fun withCastConsent(state: PlaybackState, action: suspend () -> Unit) {
+        val account = (accounts.state.value as? AccountState.SignedIn)?.account
+            ?: throw ConductorException(Issue.EXPIRED)
+        if (state.route != RouteKind.CAST || account.allowCastToken) return action()
+        fun checkTarget() {
+            val current = playback.snapshot()
+            if (!current.sameOutput(state)) throw ConductorException(Issue.ROUTE_CHANGED)
+            if (current.current?.id != state.current?.id || current.queue != state.queue) {
+                throw ConductorException(Issue.QUEUE_CHANGED)
+            }
+        }
+        model.dialog = DialogState.Confirm(R.string.cast_consent, consent, R.string.allow_cast) {
+            checkTarget()
+            accounts.allowCasting(account)
+            checkTarget()
+            action()
+        }
+    }
+
+    suspend fun toggleOn(state: PlaybackState) {
+        if (state.current == null && state.queue.isNotEmpty()) {
+            withCastConsent(state) { playback.togglePlay(state.routeEpoch) }
+        } else playback.togglePlay(state.routeEpoch)
+    }
+
     fun toggle() {
         val state = playback.snapshot()
         if (state.route == RouteKind.NONE && state.queue.isNotEmpty()) {
             model.dialog = DialogState.Output(draft = PlaySelection(state.queue.map(QueueEntry::track)))
         } else if (state.route == RouteKind.LOCAL || state.route == RouteKind.CAST) {
-            model.runControl { playback.togglePlay(state.routeEpoch) }
+            model.runControl { toggleOn(state) }
         }
     }
 
@@ -225,6 +260,10 @@ internal class MusicActions(
             model.dialog = DialogState.Output(selection)
             return
         }
+        withCastConsent(state) { playOn(selection, state) }
+    }
+
+    private suspend fun playOn(selection: PlaySelection, state: PlaybackState) {
         if (state.current == null && state.queue.isEmpty() && state.queueComplete && state.queueEditable) {
             playback.play(selection.tracks, selection.startIndex, selection.shuffle, expectedRouteEpoch = state.routeEpoch)
             return

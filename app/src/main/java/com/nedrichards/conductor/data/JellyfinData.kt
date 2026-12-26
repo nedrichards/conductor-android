@@ -218,6 +218,15 @@ internal class JellyfinData(context: Context) :
         }
     }
 
+    override suspend fun allowCasting(expected: Account) = onIo {
+        stateLock.withLock {
+            val active = requireSession()
+            if (active.account != expected) throw ConductorException(Issue.ROUTE_CHANGED)
+            saveAccount(active, expected.copy(allowCastToken = true))
+            Unit
+        }
+    }
+
     override suspend fun checkConnection() = withSession {
         verifyServer(origin, account.serverId, device)
         if (castOrigin != origin) verifySpeakerServer(castOrigin, account.serverId, device)

@@ -201,4 +201,11 @@
     <string name="collection_changed">The list changed. Check the refreshed songs and choose again.</string>
     <string name="playlist_partial">Some songs were added. Check the playlist before adding more to avoid duplicates.</string>
     <string name="operation_busy">Another action is in progress. Wait for it to finish and try again.</string>
+    <string name="allow_cast">Allow casting</string>
+    <string name="refresh_catalogue">Refresh from Jellyfin</string>
+    <string name="loading_songs">Loading songs from Jellyfin…</string>
+    <string name="preparing_speaker">Preparing songs for the speaker…</string>
+    <string name="waiting_speaker">Waiting for the speaker…</string>
+    <string name="adding_songs">Adding songs to the speaker queue…</string>
+    <string name="checking_queue">Checking the speaker queue…</string>
 </resources>
