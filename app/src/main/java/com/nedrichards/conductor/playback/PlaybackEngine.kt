@@ -4,24 +4,15 @@ package com.nedrichards.conductor.playback
 
 import android.app.PendingIntent
 import android.content.Context
-import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.cast.Cast
 import androidx.media3.cast.RemoteCastPlayer
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import com.google.android.gms.cast.MediaError
 import com.google.android.gms.cast.MediaQueueItem
@@ -51,7 +42,6 @@ import com.nedrichards.conductor.domain.StreamRoute
 import com.nedrichards.conductor.domain.Track
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,14 +78,8 @@ internal class PlaybackEngine(
     private val reportingOwner = reportingOwnerId.takeIf(String::isNotBlank)?.let { castIdentity("install\u0000$it") }
     private val mutableState = MutableStateFlow(PlaybackState(castAvailable = castAvailable))
     override val state = mutableState.asStateFlow()
-    private val localClient = httpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
-    private val local = ExoPlayer.Builder(context).setDeviceVolumeControlEnabled(true).build().apply {
-        setAudioAttributes(
-            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-            true,
-        )
-        setHandleAudioBecomingNoisy(true)
-    }
+    private val phone = PhonePlayback(context, httpClient, resolver, settings) { requireAccount() }
+    private val local get() = phone.player
     private val idle = object : SimpleBasePlayer(context.mainLooper) {
         override fun getState(): State = State.Builder()
             .setPlaybackState(Player.STATE_IDLE)
@@ -115,7 +99,6 @@ internal class PlaybackEngine(
     private val remote = cast?.let {
         RemoteCastPlayer.Builder(context).setMediaItemConverter(CastSessionConverter).build()
     }
-    private val audio = context.getSystemService(AudioManager::class.java)
     private var session: MediaSession? = null
     private var peer: CastPeer? = null
     private var connectionDeadline: Job? = null
@@ -132,20 +115,15 @@ internal class PlaybackEngine(
         mutableState.value = state.value.copy(operation = value)
     }
     private val draft = DraftQueue()
-    private val phoneMedia = mutableMapOf<String, LocalMedia>()
     private var phoneWasPlaying = false
-    private val phoneFallbacks = mutableSetOf<String>()
     private var castFallback: CastFallback? = null
     private var castCache: CastItemsCache? = null
-    private var phoneShuffleOrder: List<String>? = null
     private var castShuffleOrder: List<Int>? = null
     private var resume: Remaining? = null
     private var observedAccount = currentAccount()
     private var observedScope = observedAccount?.castScope()
     private val reporting = PlaybackReporting(scope, reporter, reportingOwner, SystemClock::elapsedRealtime)
     private var closed = false
-
-    private class LocalMedia(val entry: QueueEntry, val source: MediaSource, val report: ReportMedia)
 
     private class CastItemsCache(
         val peer: CastPeer,
@@ -181,30 +159,13 @@ internal class PlaybackEngine(
         override fun onPlayerError(error: PlaybackException) {
             if (route != RouteKind.LOCAL || local.playerError !== error) return
             issue = Issue.STREAM
-            val id = local.currentMediaItem?.mediaId ?: return
-            val direct = phoneMedia[id]?.report?.transcoded == false
-            val unsupported = error.errorCode in listOf(
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-            )
-            if (!direct || !unsupported || settings.preferences.value.format == PlaybackFormat.MP3 || !phoneFallbacks.add(id)) return
-            val shouldPlay = local.playWhenReady
+            val retry = phone.fallback(error) ?: return
             val revision = routeRevision
             scope.launch {
                 yield()
                 try {
                     runCommand {
-                        if (revision != routeRevision || local.currentMediaItem?.mediaId != id || local.playerError !== error) return@runCommand
-                        val current = phoneMedia[id]?.entry ?: return@runCommand
-                        val fallback = preparePhone(listOf(current), PlaybackFormat.MP3).single()
-                        requireRoute(revision)
-                        if (local.currentMediaItem?.mediaId != id || local.playerError !== error) return@runCommand
-                        val order = phoneEntries()
-                        val index = order.indexOfFirst { it.id == id }
-                        val position = local.currentPosition
-                        val sources = order.map { if (it.id == id) fallback else phoneMedia.getValue(it.id) }
-                        replacePhoneSources(sources, index, position, shouldPlay, local.repeatMode.toRepeat())
+                        if (revision == routeRevision) phone.retry(retry) { requireRoute(revision) }
                     }
                 } catch (_: ConductorException) {
                     issue = Issue.STREAM
@@ -259,12 +220,9 @@ internal class PlaybackEngine(
                     routeRevision = routeEpochs.incrementAndGet()
                     reporting.clear()
                     draft.clear()
-                    phoneMedia.clear()
-                    phoneFallbacks.clear()
                     castFallback = null
                     resume = null
-                    local.stop()
-                    local.clearMediaItems()
+                    phone.clear()
                     phoneWasPlaying = false
                     observedScope = updated?.castScope()
                     if (updated == null && cast?.currentCastSession != null) {
@@ -430,9 +388,6 @@ internal class PlaybackEngine(
     private fun occurrences(tracks: List<Track>): List<QueueEntry> =
         tracks.map { QueueEntry(UUID.randomUUID().toString(), it) }
 
-    private fun phoneEntries(): List<QueueEntry> =
-        (0 until local.mediaItemCount).mapNotNull { phoneMedia[local.getMediaItemAt(it).mediaId]?.entry }
-
     private fun castItems(peer: CastPeer, ids: List<Int>): List<ObservedCastItem> {
         val scope = observedScope
         val cached = castCache
@@ -492,7 +447,7 @@ internal class PlaybackEngine(
             }
             val expected = routeRevision
             val tracks = snapshot.queue.map { it.copy(receiverId = null) }
-            val sources = preparePhone(tracks)
+            val sources = phone.prepare(tracks)
             requireRoute(expected)
             if (activePeer.ids != snapshot.queue.mapNotNull(QueueEntry::receiverId) ||
                 activePeer.currentId != snapshot.current.receiverId
@@ -528,7 +483,7 @@ internal class PlaybackEngine(
     override suspend fun transferToCast() = runCommand {
         val activePeer = requireReadyPeer()
         if (activePeer.ids.isNotEmpty() || activePeer.client.hasMediaSession()) throw ConductorException(Issue.QUEUE_CHANGED)
-        val entries = phoneEntries()
+        val entries = phone.entries()
         if (entries.isEmpty()) throw ConductorException(Issue.NO_ROUTE)
         val expected = routeRevision
         val oldIds = activePeer.ids
@@ -536,9 +491,8 @@ internal class PlaybackEngine(
         requireRoute(expected)
         if (activePeer.ids != oldIds || activePeer.client.hasMediaSession()) throw ConductorException(Issue.QUEUE_CHANGED)
         val index = local.currentMediaItemIndex.coerceIn(entries.indices)
-        launchCast(activePeer, batches, entries[index], local.currentPosition, phoneWasPlaying, local.repeatMode.toRepeat())
-        local.clearMediaItems()
-        phoneMedia.clear()
+        launchCast(activePeer, batches, entries[index], local.currentPosition, phoneWasPlaying, phone.repeat)
+        phone.clear()
     }
 
     override suspend fun disconnectCast(stop: Boolean) = runCommand {
@@ -561,7 +515,7 @@ internal class PlaybackEngine(
         when (route) {
             RouteKind.LOCAL -> {
                 if (!replaceConfirmed && (local.mediaItemCount != 0 || draft.entries.isNotEmpty())) throw ConductorException(Issue.QUEUE_CHANGED)
-                val sources = preparePhone(entries)
+                val sources = phone.prepare(entries)
                 requireRoute(revision)
                 startPhone(sources, index, 0, true, RepeatMode.OFF)
             }
@@ -607,12 +561,9 @@ internal class PlaybackEngine(
                 if (local.mediaItemCount == 0) {
                     draft.enqueue(entries, next)
                 } else {
-                    val prepared = preparePhone(entries)
+                    val prepared = phone.prepare(entries)
                     requireRoute(revision)
-                    val index = if (next) local.currentMediaItemIndex + 1 else local.mediaItemCount
-                    prepared.forEach { phoneMedia[it.entry.id] = it }
-                    local.addMediaSources(index, prepared.map(LocalMedia::source))
-                    phoneShuffleOrder = null
+                    phone.insert(prepared, next)
                 }
             }
 
@@ -645,17 +596,12 @@ internal class PlaybackEngine(
         when (route) {
             RouteKind.LOCAL -> when {
                 local.mediaItemCount == 0 && draft.entries.isNotEmpty() -> {
-                    val sources = preparePhone(draft.entries)
+                    val sources = phone.prepare(draft.entries)
                     requireRoute(revision)
                     startPhone(sources, 0, 0, true, RepeatMode.OFF)
                 }
                 local.mediaItemCount == 0 -> throw ConductorException(Issue.NOT_FOUND)
-                local.playWhenReady && local.playbackState in listOf(Player.STATE_BUFFERING, Player.STATE_READY) -> local.pause()
-                else -> {
-                    if (local.playbackState == Player.STATE_ENDED) local.seekToDefaultPosition(0)
-                    if (local.playbackState == Player.STATE_IDLE) local.prepare()
-                    local.play()
-                }
+                else -> phone.toggle()
             }
 
             RouteKind.CAST -> {
@@ -715,7 +661,7 @@ internal class PlaybackEngine(
             val selection = draft.entries
             when (route) {
                 RouteKind.LOCAL -> {
-                    val sources = preparePhone(selection)
+                    val sources = phone.prepare(selection)
                     requireRoute(revision)
                     startPhone(sources, draftIndex, 0, true, RepeatMode.OFF)
                 }
@@ -732,7 +678,7 @@ internal class PlaybackEngine(
         }
         when (route) {
             RouteKind.LOCAL -> {
-                val index = phoneEntries().indexOfFirst { it.id == entryId }
+                val index = phone.entries().indexOfFirst { it.id == entryId }
                 if (index < 0) throw ConductorException(Issue.NOT_FOUND)
                 local.seekToDefaultPosition(index)
             }
@@ -755,8 +701,7 @@ internal class PlaybackEngine(
             snapshot.queue.all { it.receiverId == null } && (route != RouteKind.LOCAL || local.mediaItemCount == 0) ->
                 draft.move(from, toIndex)
             route == RouteKind.LOCAL -> {
-                local.moveMediaItem(from, toIndex)
-                phoneShuffleOrder = null
+                phone.move(from, toIndex)
             }
             route == RouteKind.CAST -> {
                 val activePeer = requireReadyPeer()
@@ -779,9 +724,7 @@ internal class PlaybackEngine(
             snapshot.queue[index].receiverId == null && (route != RouteKind.LOCAL || local.mediaItemCount == 0) ->
                 draft.remove(entryId)
             route == RouteKind.LOCAL -> {
-                local.removeMediaItem(index)
-                phoneMedia.remove(entryId)
-                phoneShuffleOrder = null
+                phone.remove(index, entryId)
             }
             route == RouteKind.CAST -> {
                 val activePeer = requireReadyPeer()
@@ -806,9 +749,7 @@ internal class PlaybackEngine(
         }
         when (route) {
             RouteKind.LOCAL -> {
-                local.removeMediaItems(currentIndex + 1, local.mediaItemCount)
-                snapshot.queue.drop(currentIndex + 1).forEach { phoneMedia.remove(it.id) }
-                phoneShuffleOrder = null
+                phone.clearUpcoming(currentIndex)
             }
             RouteKind.CAST -> {
                 if (!snapshot.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
@@ -827,7 +768,7 @@ internal class PlaybackEngine(
 
     override suspend fun setRepeat(mode: RepeatMode) = runCommand {
         when (route) {
-            RouteKind.LOCAL -> local.repeatMode = mode.playerRepeat()
+            RouteKind.LOCAL -> phone.repeat = mode
             RouteKind.CAST -> requireReadyPeer().command { queueSetRepeatMode(mode.castRepeat(), null) }
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
@@ -836,19 +777,7 @@ internal class PlaybackEngine(
     override suspend fun setShuffle(enabled: Boolean) = runCommand {
         when (route) {
             RouteKind.LOCAL -> {
-                val entries = phoneEntries().map(QueueEntry::id)
-                val start = local.currentMediaItemIndex + 1
-                val original = phoneShuffleOrder
-                if (enabled == (original != null) || start !in 0..entries.size) return@runCommand
-                val upcoming = entries.drop(start)
-                val revised = if (enabled) upcoming.shuffled() else original.orEmpty().filter(upcoming.toHashSet()::contains)
-                if (revised != upcoming) {
-                    val sources = revised.map { phoneMedia.getValue(it).source }
-                    // Leave the active source and its buffered position intact.
-                    local.removeMediaItems(start, entries.size)
-                    local.addMediaSources(sources)
-                }
-                phoneShuffleOrder = if (enabled) upcoming else null
+                phone.shuffle(enabled)
             }
             RouteKind.CAST -> {
                 if (!state.value.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
@@ -881,8 +810,7 @@ internal class PlaybackEngine(
         val value = volume.coerceIn(0f, 1f)
         when (route) {
             RouteKind.LOCAL -> {
-                if (audio.isVolumeFixed) throw ConductorException(Issue.UNSUPPORTED)
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0)
+                phone.setVolume(value)
             }
             RouteKind.CAST -> requireReadyPeer().session.setVolume(value.toDouble())
             else -> throw ConductorException(Issue.NO_ROUTE)
@@ -892,8 +820,7 @@ internal class PlaybackEngine(
     override suspend fun setMuted(muted: Boolean) = runCommand(showPending = false) {
         when (route) {
             RouteKind.LOCAL -> {
-                if (audio.isVolumeFixed) throw ConductorException(Issue.UNSUPPORTED)
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+                phone.setMuted(muted)
             }
             RouteKind.CAST -> requireReadyPeer().session.setMute(muted)
             else -> throw ConductorException(Issue.NO_ROUTE)
@@ -914,44 +841,11 @@ internal class PlaybackEngine(
             ?: throw ConductorException(Issue.QUEUE_CHANGED)
     }
 
-    private suspend fun preparePhone(
-        entries: List<QueueEntry>,
-        format: PlaybackFormat = settings.preferences.value.format,
-    ): List<LocalMedia> {
-        requireAccount()
-        return withContext(Dispatchers.Default) {
-            entries.map { entry ->
-                val stream = resolver.resolve(entry.track, StreamRoute.LOCAL, format)
-                val media = MediaItem.Builder().setMediaId(entry.id).setUri(stream.url).setMimeType(stream.mimeType)
-                    .setMediaMetadata(
-                        MediaMetadata.Builder().setTitle(entry.track.title).setArtist(entry.track.artist)
-                            .setAlbumTitle(entry.track.album).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC).build(),
-                    ).build()
-                val factory = OkHttpDataSource.Factory(localClient).setDefaultRequestProperties(stream.headers)
-                LocalMedia(
-                    entry,
-                    ProgressiveMediaSource.Factory(factory).createMediaSource(media),
-                    ReportMedia(stream.mediaSourceId, stream.playSessionId, stream.transcoded),
-                )
-            }
-        }
-    }
-
-    private fun startPhone(media: List<LocalMedia>, index: Int, position: Long, shouldPlay: Boolean, repeat: RepeatMode) {
-        phoneShuffleOrder = null
-        phoneFallbacks.clear()
+    private fun startPhone(
+        sources: List<PhonePlayback.LocalMedia>, index: Int, position: Long, shouldPlay: Boolean, repeat: RepeatMode,
+    ) {
         draft.clear()
-        replacePhoneSources(media, index, position, shouldPlay, repeat)
-    }
-
-    private fun replacePhoneSources(media: List<LocalMedia>, index: Int, position: Long, shouldPlay: Boolean, repeat: RepeatMode) {
-        local.pause()
-        phoneMedia.clear()
-        media.forEach { phoneMedia[it.entry.id] = it }
-        local.setMediaSources(media.map(LocalMedia::source), index, position)
-        local.repeatMode = repeat.playerRepeat()
-        local.prepare()
-        if (shouldPlay) local.play()
+        phone.start(sources, index, position, shouldPlay, repeat)
     }
 
     private suspend fun prepareCast(entries: List<QueueEntry>): List<List<CastMedia>> {
@@ -1083,7 +977,7 @@ internal class PlaybackEngine(
         val currentPeer = peer
         val snapshot = when {
             route == RouteKind.CAST && currentPeer != null -> castState(currentPeer)
-            route == RouteKind.LOCAL -> localState()
+            route == RouteKind.LOCAL -> phone.snapshot(draft.entries)
             else -> PlaybackState(route = route, routeName = routeName, queue = draft.entries, queueEditable = route == RouteKind.NONE)
         }.copy(
             issue = issue ?: if (cast?.castContextLoadFailure != null && route == RouteKind.CONNECTING) Issue.CAST_UNAVAILABLE else null,
@@ -1144,38 +1038,6 @@ internal class PlaybackEngine(
         observePlayback(updated)
     }
 
-    private fun localState(): PlaybackState {
-        val entries = phoneEntries()
-        val current = phoneMedia[local.currentMediaItem?.mediaId]?.entry
-        val duration = local.duration.takeIf { it > 0 } ?: current?.track?.durationMs ?: 0
-        val volume = if (audio.isVolumeFixed) null else {
-            audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
-                audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        }
-        return PlaybackState(
-            route = RouteKind.LOCAL,
-            queue = entries.ifEmpty { draft.entries },
-            current = current,
-            status = when {
-                local.isPlaying -> PlayStatus.PLAYING
-                local.playbackState == Player.STATE_BUFFERING -> PlayStatus.BUFFERING
-                local.playbackState == Player.STATE_READY -> PlayStatus.PAUSED
-                local.playbackState == Player.STATE_ENDED -> PlayStatus.ENDED
-                else -> PlayStatus.IDLE
-            },
-            positionMs = local.currentPosition.coerceAtLeast(0),
-            durationMs = duration,
-            repeat = local.repeatMode.toRepeat(),
-            shuffle = phoneShuffleOrder != null,
-            canPlay = entries.isNotEmpty() || draft.entries.isNotEmpty(),
-            canSeek = current != null && duration > 0 && local.isCurrentMediaItemSeekable,
-            canPrevious = current != null && local.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS),
-            canNext = local.hasNextMediaItem(),
-            volume = volume,
-            muted = volume?.let { audio.isStreamMute(AudioManager.STREAM_MUSIC) },
-        )
-    }
-
     private fun castState(peer: CastPeer): PlaybackState {
         val ids = peer.ids
         val items = castItems(peer, ids)
@@ -1232,22 +1094,12 @@ internal class PlaybackEngine(
         val entry = snapshot.current
         reporting.observe(
             snapshot, owner.serverId,
-            localMedia = entry?.let { phoneMedia[it.id]?.report },
+            localMedia = entry?.let { phone.report(it.id) },
             castObservation = entry?.receiverId?.let { id ->
                 peer?.mediaById?.get(id)?.observe(id, owner, observedScope)
             },
         )
     }
 
-    private fun Int.toRepeat(): RepeatMode = when (this) {
-        Player.REPEAT_MODE_ALL -> RepeatMode.ALL
-        Player.REPEAT_MODE_ONE -> RepeatMode.ONE
-        else -> RepeatMode.OFF
-    }
 
-    private fun RepeatMode.playerRepeat(): Int = when (this) {
-        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
-        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
-        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
-    }
 }
