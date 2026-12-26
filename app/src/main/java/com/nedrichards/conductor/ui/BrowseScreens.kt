@@ -79,7 +79,7 @@ internal fun SearchScreen(
             onSearch = commit,
         )
         if (query.isBlank()) {
-            val recent = rememberPaged(listOf("recent", libraryId), cache = model.pages) { offset -> library.recent(offset) }
+            val recent = rememberPaged(listOf("recent", libraryId, model.favouriteRevision)) { offset -> library.recent(offset) }
             LazyColumn(Modifier.fillMaxSize()) {
                 item {
                     FlowRow(

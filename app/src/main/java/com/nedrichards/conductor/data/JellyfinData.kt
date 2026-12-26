@@ -454,6 +454,12 @@ internal class JellyfinSession(
         api.clientInfo.name, api.clientInfo.version, device.id, device.name, saved.token,
     )
 
+    val genrePages = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<List<Any?>, Pair<Long, org.jellyfin.sdk.model.api.BaseItemDtoQueryResult>>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, Pair<Long, org.jellyfin.sdk.model.api.BaseItemDtoQueryResult>>?) = size > 32
+        },
+    )
+
     @Volatile var castVerifiedAt: Long? = null
 
     fun requireServer(serverId: String?) {

@@ -234,13 +234,22 @@ internal class PageCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, Snapshot<*>>?) = size > 24
     }
 
-    data class Snapshot<T>(val rows: List<T>, val next: Int?)
+    data class Snapshot<T>(
+        val rows: List<T>,
+        val next: Int?,
+        val savedAt: Long = System.nanoTime(),
+    )
 
     // Each call site uses a stable, model-specific key independent of any request in another screen.
     @Suppress("UNCHECKED_CAST")
-    fun <T> get(key: Any): Snapshot<T>? = snapshots[key] as? Snapshot<T>
+    fun <T> get(key: Any): Snapshot<T>? = (snapshots[key] as? Snapshot<T>)?.takeIf {
+        System.nanoTime() - it.savedAt < 30_000_000_000L
+    }
 
-    fun <T> put(key: Any, snapshot: Snapshot<T>) { snapshots[key] = snapshot }
+    fun <T> put(key: Any, snapshot: Snapshot<T>) {
+        snapshots[key] = snapshot
+        while (snapshots.values.sumOf { it.rows.size } > 4_000) snapshots.remove(snapshots.keys.first())
+    }
 
     fun clear() = snapshots.clear()
 }

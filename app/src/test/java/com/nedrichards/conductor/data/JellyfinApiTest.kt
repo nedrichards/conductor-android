@@ -58,6 +58,8 @@ class JellyfinApiTest {
         server.enqueue(result)
         val page = session.catalogue(MusicKind.GENRE, 0, 5)
         assertEquals(listOf("Folk"), page.items.map { it.title })
+        assertEquals(page, session.catalogue(MusicKind.GENRE, 0, 5))
+        assertEquals(2, server.requestCount)
         assertEquals(1, page.total)
         assertNull(page.nextOffset)
         val requests = listOf(server.takeRequest(), server.takeRequest())

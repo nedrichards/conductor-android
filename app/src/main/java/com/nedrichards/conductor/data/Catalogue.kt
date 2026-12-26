@@ -263,19 +263,25 @@ private suspend fun JellyfinSession.genres(
 ): Page<MusicItem> {
     val parents = libraryId?.let(::listOf) ?: account.libraries.map { requireUuid(it.id) }
     val genres = GenreApi(api)
-    suspend fun page(parentId: UUID, start: Int, size: Int): BaseItemDtoQueryResult = genres.getGenres(
-        startIndex = start,
-        limit = size,
-        searchTerm = term,
-        // Jellyfin 12.4 only selects the music genre index for a music-folder parent.
-        parentId = parentId,
-        includeItemTypes = audioKinds,
-        userId = userId,
-        fields = listOf(ItemFields.DATE_CREATED, ItemFields.SORT_NAME),
-        sortBy = listOf(sortBy),
-        sortOrder = listOf(order),
-        enableImageTypes = primaryImage,
-    ).content
+    suspend fun page(parentId: UUID, start: Int, size: Int): BaseItemDtoQueryResult {
+        val key = listOf(parentId, start, size, term, sortBy, order)
+        genrePages[key]?.let { (time, result) ->
+            if (System.nanoTime() - time < 30_000_000_000L) return result
+        }
+        return genres.getGenres(
+            startIndex = start,
+            limit = size,
+            searchTerm = term,
+            // Jellyfin 12.4 only selects the music genre index for a music-folder parent.
+            parentId = parentId,
+            includeItemTypes = audioKinds,
+            userId = userId,
+            fields = listOf(ItemFields.DATE_CREATED, ItemFields.SORT_NAME),
+            sortBy = listOf(sortBy),
+            sortOrder = listOf(order),
+            enableImageTypes = primaryImage,
+        ).content.also { genrePages[key] = System.nanoTime() to it }
+    }
 
     fun BaseItemDto.toMusicGenre() = musicItem(MusicKind.GENRE, account.serverId)
 

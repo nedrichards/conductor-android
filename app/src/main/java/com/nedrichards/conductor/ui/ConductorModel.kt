@@ -160,14 +160,24 @@ internal class MusicActions(
                 else -> null
             },
         ) {
+            val limit = if (requestedOutput.route == RouteKind.CAST && action != SelectionAction.PLAYLIST) {
+                val occupied = if (action == SelectionAction.NEXT || action == SelectionAction.APPEND) {
+                    requestedOutput.queue.size
+                } else 0
+                com.nedrichards.conductor.playback.MAX_CAST_QUEUE - occupied
+            } else Int.MAX_VALUE
             val tracks = when {
                 action == SelectionAction.MIX -> library.instantMix(item)
                 item.kind == MusicKind.TRACK && selected != null -> listOf(selected)
                 item.kind == MusicKind.PLAYLIST ->
-                    readAll { playlists.entries(item.id, it) }.also { entries ->
+                    readAll<PlaylistEntry>(limit, if (expectedOrder == null) {
+                        model.pages.get(listOf("playlist-entries", item.id, model.playlistRevision))
+                    } else null) { playlists.entries(item.id, it) }.also { entries ->
                         verifySelection(expectedOrder, entries.map { it.id })
                     }.map(PlaylistEntry::track)
-                else -> readAll { library.tracks(item, it) }.also { tracks ->
+                else -> readAll<Track>(limit, if (expectedOrder == null) {
+                    model.pages.get(listOf("detail-tracks", item.id, model.favouriteRevision))
+                } else null) { library.tracks(item, it) }.also { tracks ->
                     verifySelection(expectedOrder, tracks.map { it.id })
                 }
             }
@@ -236,11 +246,19 @@ internal class MusicActions(
         }
     }
 
-    private suspend fun <T> readAll(read: suspend (Int) -> Page<T>): List<T> {
-        val list = mutableListOf<T>()
-        var offset: Int? = 0
+    private suspend fun <T> readAll(
+        limit: Int,
+        cached: PageCache.Snapshot<T>?,
+        read: suspend (Int) -> Page<T>,
+    ): List<T> {
+        val list = cached?.rows.orEmpty().toMutableList()
+        if (list.size > limit) throw ConductorException(Issue.QUEUE_LIMIT)
+        var offset: Int? = if (cached == null) 0 else cached.next
         while (offset != null) {
             val page = read(offset)
+            if ((page.total ?: 0) > limit || list.size + page.items.size > limit) {
+                throw ConductorException(Issue.QUEUE_LIMIT)
+            }
             list += page.items
             val previous = offset
             offset = page.nextOffset?.takeIf { it > previous }
