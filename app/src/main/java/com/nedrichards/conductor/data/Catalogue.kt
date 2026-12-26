@@ -6,8 +6,6 @@ import com.nedrichards.conductor.domain.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.operations.ArtistApi
 import org.jellyfin.sdk.api.operations.GenreApi
@@ -77,19 +75,7 @@ internal suspend fun JellyfinSession.catalogue(
     val typed = result.items.filter {
         it.type == kind.wireKind()
     }.filter { kind != MusicKind.PLAYLIST || it.mediaType == MediaType.AUDIO }
-    val mapped = if (kind != MusicKind.PLAYLIST) {
-        typed.map { it.musicItem(kind, account.serverId) }
-    } else {
-        coroutineScope {
-            val concurrency = Semaphore(6)
-            typed.map { dto ->
-                async {
-                    val canEdit = concurrency.withPermit { canEditPlaylist(dto.id) }
-                    dto.musicItem(kind, account.serverId).copy(editable = canEdit)
-                }
-            }.awaitAll()
-        }
-    }
+    val mapped = typed.map { it.musicItem(kind, account.serverId) }
     return result.page(start, mapped)
 }
 
@@ -207,7 +193,7 @@ internal suspend fun JellyfinSession.setItemFavourite(item: MusicItem, favourite
     if (favourite) userData.markFavoriteItem(id, userId) else userData.unmarkFavoriteItem(id, userId)
 }
 
-private suspend fun JellyfinSession.canEditPlaylist(id: UUID): Boolean = try {
+internal suspend fun JellyfinSession.canEditPlaylist(id: UUID): Boolean = try {
     PlaylistApi(api).getPlaylistUser(id, userId).content.canEdit
 } catch (error: InvalidStatusException) {
     if (error.status in listOf(403, 404, 405, 501)) false else throw error

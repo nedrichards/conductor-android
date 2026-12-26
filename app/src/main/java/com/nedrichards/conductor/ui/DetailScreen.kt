@@ -35,7 +35,20 @@ internal fun DetailScreen(
     navigateBack: () -> Unit,
 ) {
     var favourite by remember(item) { mutableStateOf(item.favourite) }
-    val current = item.copy(favourite = favourite)
+    var editable by remember(item) { mutableStateOf(item.editable) }
+    var permissionError by remember(item) { mutableStateOf<Issue?>(null) }
+    var retry by remember(item) { mutableIntStateOf(0) }
+    LaunchedEffect(item, retry) {
+        if (item.kind == MusicKind.PLAYLIST) {
+            permissionError = null
+            try {
+                editable = playlists.canEdit(item)
+            } catch (error: ConductorException) {
+                permissionError = error.issue
+            }
+        }
+    }
+    val current = item.copy(favourite = favourite, editable = editable)
     val editActions = mutableListOf<MenuAction>()
     if (current.kind == MusicKind.PLAYLIST && current.editable) {
         val deleteMessage = stringResource(R.string.delete_playlist_message, current.title)
@@ -119,6 +132,7 @@ internal fun DetailScreen(
                 ActionsMenu(current.title, detailActions)
             }
         }
+        permissionError?.let { issue -> item { ErrorNotice(issue) { retry++ } } }
         if (entries != null) playlistRows(current, entries, playlists, model, artwork, actions, reorderState, playlistOrder)
         if (albums != null) {
             item { Heading(stringResource(R.string.albums)) }

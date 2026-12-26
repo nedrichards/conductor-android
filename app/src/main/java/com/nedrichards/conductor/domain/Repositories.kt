@@ -32,6 +32,7 @@ interface LibraryRepository {
 }
 
 interface PlaylistRepository {
+    suspend fun canEdit(item: MusicItem): Boolean = item.editable
     suspend fun playlists(offset: Int = 0, limit: Int = 40): Page<MusicItem>
     suspend fun entries(playlistId: String, offset: Int = 0, limit: Int = 100): Page<PlaylistEntry>
     suspend fun create(name: String, trackIds: List<String> = emptyList()): String

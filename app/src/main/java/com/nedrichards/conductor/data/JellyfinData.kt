@@ -282,6 +282,11 @@ internal class JellyfinData(context: Context) :
     override suspend fun setFavourite(item: MusicItem, favourite: Boolean) =
         withSession { setItemFavourite(item, favourite) }
 
+    override suspend fun canEdit(item: MusicItem) = withSession {
+        requireServer(item.serverId)
+        canEditPlaylist(requireUuid(item.id))
+    }
+
     override suspend fun playlists(offset: Int, limit: Int) =
         withSession { catalogue(MusicKind.PLAYLIST, offset, limit) }
 

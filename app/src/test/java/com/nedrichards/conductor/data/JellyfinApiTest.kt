@@ -330,6 +330,19 @@ class JellyfinApiTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun playlistPageNeedsOneRequestRegardlessOfSize() = fixture { server, session ->
+        val items = (1..40).joinToString(",") {
+            """{"Id":"${java.util.UUID.randomUUID()}","Type":"Playlist","MediaType":"Audio","Name":"List $it"}"""
+        }
+        server.enqueue(json("""{"Items":[$items],"TotalRecordCount":40,"StartIndex":0}"""))
+        repeat(40) { server.enqueue(status(403)) }
+        val page = session.catalogue(MusicKind.PLAYLIST, 0, 40)
+        assertEquals(40, page.items.size)
+        assertEquals(1, server.requestCount)
+        assertEquals(false, session.canEditPlaylist(requireUuid(page.items.first().id)))
+        assertEquals(2, server.requestCount)
+    }
+
     private fun fixture(
         selected: Boolean = true,
         block: suspend (MockWebServer, JellyfinSession) -> Unit,
