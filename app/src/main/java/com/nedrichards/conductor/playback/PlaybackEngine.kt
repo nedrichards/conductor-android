@@ -595,7 +595,7 @@ internal class PlaybackEngine(
         when (route) {
             RouteKind.LOCAL -> {
                 if (local.mediaItemCount == 0) {
-                    drafts += entries
+                    drafts = if (next) entries + drafts else drafts + entries
                 } else {
                     val prepared = preparePhone(entries)
                     requireRoute(revision)
@@ -610,7 +610,7 @@ internal class PlaybackEngine(
                 val activePeer = requireReadyPeer()
                 val ids = activePeer.ids
                 if (ids.isEmpty() && !activePeer.client.hasMediaSession()) {
-                    drafts += entries
+                    drafts = if (next) entries + drafts else drafts + entries
                 } else {
                     if (!state.value.queueEditable) throw ConductorException(Issue.QUEUE_PARTIAL)
                     if (ids.size + entries.size > MAX_CAST_QUEUE) throw ConductorException(Issue.QUEUE_LIMIT)
@@ -624,7 +624,7 @@ internal class PlaybackEngine(
                 }
             }
 
-            RouteKind.NONE -> drafts += entries
+            RouteKind.NONE -> drafts = if (next) entries + drafts else drafts + entries
             else -> throw ConductorException(Issue.NO_ROUTE)
         }
     }
@@ -699,6 +699,27 @@ internal class PlaybackEngine(
     }
 
     override suspend fun jump(entryId: String) = runCommand {
+        val draftIndex = drafts.indexOfFirst { it.id == entryId }
+        if (draftIndex >= 0 && state.value.queue == drafts) {
+            val revision = routeRevision
+            val selection = drafts
+            when (route) {
+                RouteKind.LOCAL -> {
+                    val sources = preparePhone(selection)
+                    requireRoute(revision)
+                    startPhone(sources, draftIndex, 0, true, RepeatMode.OFF)
+                }
+                RouteKind.CAST -> {
+                    val active = requireReadyPeer()
+                    val batches = prepareCast(selection)
+                    requireRoute(revision)
+                    if (active.ids.isNotEmpty() || active.client.hasMediaSession()) throw ConductorException(Issue.QUEUE_CHANGED)
+                    launchCast(active, batches, selection[draftIndex], 0, true, RepeatMode.OFF)
+                }
+                else -> throw ConductorException(Issue.NO_ROUTE)
+            }
+            return@runCommand
+        }
         when (route) {
             RouteKind.LOCAL -> {
                 val index = phoneEntries().indexOfFirst { it.id == entryId }

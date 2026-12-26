@@ -92,7 +92,11 @@ class LocalPlaybackJourneyTest {
                 engine.selectPhone()
                 check(engine.state.value.status != PlayStatus.PLAYING)
                 check(requests.isEmpty())
-                engine.togglePlay()
+                val target = engine.state.value.queue.single().id
+                engine.enqueue(listOf(fixtureTrack), next = true)
+                assertEquals(target, engine.state.value.queue.last().id)
+                engine.jump(target)
+                assertEquals(target, engine.state.value.current?.id)
             }
 
             val playing = withTimeout(12_000) { engine.state.first { it.status == PlayStatus.PLAYING } }

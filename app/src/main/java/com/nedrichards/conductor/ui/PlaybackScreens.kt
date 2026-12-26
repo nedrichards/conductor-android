@@ -304,7 +304,7 @@ private fun Transport(
         IconToggleButton(
             checked = state.shuffle,
             onCheckedChange = { model.runControl { player.setShuffle(it) } },
-            enabled = controlsAvailable && state.queueEditable && state.queueComplete,
+            enabled = controlsAvailable && state.current != null && state.queueEditable && state.queueComplete,
         ) {
             Icon(Icons.Filled.Shuffle, stringResource(if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off),
                 tint = if (state.shuffle) MaterialTheme.colorScheme.primary else LocalContentColor.current)
@@ -326,7 +326,7 @@ private fun Transport(
                 val next = RepeatMode.entries[(state.repeat.ordinal + 1) % RepeatMode.entries.size]
                 model.runControl { player.setRepeat(next) }
             },
-            enabled = controlsAvailable,
+            enabled = controlsAvailable && state.current != null && state.queueEditable,
         ) {
             Icon(
                 if (state.repeat == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
