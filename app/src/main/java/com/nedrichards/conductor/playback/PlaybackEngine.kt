@@ -112,23 +112,15 @@ internal class PlaybackEngine(
     }
     private val draft = DraftQueue()
     private var phoneWasPlaying = false
-    private var castCache: CastItemsCache? = null
     private val castQueue = CastQueueController(
         resolver, settings, reportingOwner, ::requireAccount, { routeRevision }, ::requireRoute,
         ::showOperation, draft::clear,
     )
+    private val castView = CastQueueView(castQueue)
     private var observedAccount = currentAccount()
     private var observedScope = observedAccount?.castScope()
     private val reporting = PlaybackReporting(scope, reporter, reportingOwner, SystemClock::elapsedRealtime)
     private var closed = false
-
-    private class CastItemsCache(
-        val peer: CastPeer,
-        val accountScope: String?,
-        val ids: List<Int>,
-        val revision: Long,
-        val items: List<ObservedCastItem>,
-    )
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
@@ -199,6 +191,7 @@ internal class PlaybackEngine(
                     castQueue.reset()
                     phone.clear()
                     phoneWasPlaying = false
+                    castView.invalidate()
                     observedScope = updated?.castScope()
                     if (updated == null && cast?.currentCastSession != null) {
                         disconnected()
@@ -336,7 +329,7 @@ internal class PlaybackEngine(
         peer = null
         routeRevision = routeEpochs.incrementAndGet()
         castQueue.reset()
-        castCache = null
+        castView.invalidate()
     }
 
     private fun disconnected() {
@@ -360,25 +353,6 @@ internal class PlaybackEngine(
 
     private fun occurrences(tracks: List<Track>): List<QueueEntry> =
         tracks.map { QueueEntry(UUID.randomUUID().toString(), it) }
-
-    private fun castItems(peer: CastPeer, ids: List<Int>): List<ObservedCastItem> {
-        val scope = observedScope
-        val cached = castCache
-        if (cached != null && cached.peer === peer && cached.accountScope == scope &&
-            cached.ids == ids && cached.revision == peer.metadataRevision
-        ) return cached.items
-        val occurrences = mutableSetOf<String>()
-        val items = ids.take(MAX_CAST_QUEUE).map { id ->
-            val media = peer.mediaById[id]?.observe(id, observedAccount, scope)
-            when {
-                media == null -> ObservedCastItem(QueueEntry("cast-$id", Track("", ""), id), false, null)
-                occurrences.add(media.entry.id) -> media
-                else -> ObservedCastItem(media.entry.copy(id = "${media.entry.id}:$id"), false, null)
-            }
-        }
-        castCache = CastItemsCache(peer, scope, ids, peer.metadataRevision, items)
-        return items
-    }
 
     private suspend fun <T> runCommand(
         showPending: Boolean = true,
@@ -809,7 +783,11 @@ internal class PlaybackEngine(
         if (closed) return
         val currentPeer = peer
         val snapshot = when {
-            route == RouteKind.CAST && currentPeer != null -> castState(currentPeer)
+            route == RouteKind.CAST && currentPeer != null -> castView.snapshot(
+                currentPeer, observedAccount, observedScope, routeName, draft.entries,
+                hasLocalMedia = local.mediaItemCount > 0,
+                seekAvailable = remote?.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) == true,
+            )
             route == RouteKind.LOCAL -> phone.snapshot(draft.entries)
             else -> PlaybackState(route = route, routeName = routeName, queue = draft.entries, queueEditable = route == RouteKind.NONE)
         }.copy(
@@ -869,55 +847,6 @@ internal class PlaybackEngine(
         val updated = snapshot.copy(positionMs = position.coerceAtLeast(0))
         mutableState.value = updated
         observePlayback(updated)
-    }
-
-    private fun castState(peer: CastPeer): PlaybackState {
-        val ids = peer.ids
-        val items = castItems(peer, ids)
-        val currentId = peer.currentId
-        val current = items.firstOrNull { it.entry.receiverId == currentId }
-            ?: currentId?.let { id -> peer.mediaById[id]?.observe(id, observedAccount, observedScope) }
-        val active = peer.client.hasMediaSession()
-        val complete = ids.size == items.size && ids.all(peer.mediaById::containsKey) &&
-            (!active || (currentId != null && currentId in ids))
-        val index = currentId?.let(ids::indexOf) ?: -1
-        val duration = peer.client.streamDuration.takeIf { it > 0 } ?: current?.entry?.track?.durationMs ?: 0
-        val repeat = peer.client.mediaStatus?.queueRepeatMode
-        val repeatsAll = repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL ||
-            repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE
-        val volume = runCatching { peer.session.volume.toFloat() }.getOrNull()
-            ?.takeIf(Float::isFinite)?.coerceIn(0f, 1f)
-        return PlaybackState(
-            route = RouteKind.CAST, routeName = routeName,
-            queue = if (ids.isEmpty() && !active) draft.entries else items.map(ObservedCastItem::entry),
-            totalQueueSize = ids.size.takeIf { active || ids.isNotEmpty() },
-            queueComplete = complete,
-            queueEditable = complete && items.all(ObservedCastItem::owned),
-            current = current?.entry,
-            status = when {
-                peer.client.isPlaying -> PlayStatus.PLAYING
-                peer.client.isBuffering -> PlayStatus.BUFFERING
-                peer.client.isPaused -> PlayStatus.PAUSED
-                peer.client.idleReason == MediaStatus.IDLE_REASON_FINISHED -> PlayStatus.ENDED
-                else -> PlayStatus.IDLE
-            },
-            positionMs = peer.client.approximateStreamPosition.coerceAtLeast(0),
-            durationMs = duration,
-            repeat = when (repeat) {
-                MediaStatus.REPEAT_MODE_REPEAT_ALL, MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE -> RepeatMode.ALL
-                MediaStatus.REPEAT_MODE_REPEAT_SINGLE -> RepeatMode.ONE
-                else -> RepeatMode.OFF
-            },
-            shuffle = castQueue.shuffled || repeat == MediaStatus.REPEAT_MODE_REPEAT_ALL_AND_SHUFFLE,
-            canPlay = current != null || (ids.isEmpty() && !active && draft.entries.isNotEmpty()),
-            canTransferToCast = complete && !active && ids.isEmpty() && local.mediaItemCount > 0,
-            canSeek = current != null && duration > 0 && remote?.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) == true,
-            canPrevious = index > 0 || (index == 0 && ids.size > 1 && repeatsAll),
-            canNext = index >= 0 && (index < ids.lastIndex || (ids.size > 1 && repeatsAll)),
-            volume = volume,
-            muted = volume?.let { runCatching { peer.session.isMute }.getOrNull() },
-            canResumeQueue = castQueue.canResume(peer),
-        )
     }
 
     private fun observePlayback(snapshot: PlaybackState) {
