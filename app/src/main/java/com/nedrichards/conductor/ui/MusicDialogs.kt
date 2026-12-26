@@ -138,6 +138,12 @@ internal fun MusicDialogs(
                     ) {
                         if (state.route != RouteKind.NONE) Text(state.outputLabel(), style = MaterialTheme.typography.titleSmall)
                         if (state.issue == Issue.CAST_CONNECTION_FAILED) ErrorNotice(Issue.CAST_CONNECTION_FAILED)
+                        if (state.route == RouteKind.CONNECTING || state.route == RouteKind.SUSPENDED) {
+                            TextButton(onClick = {
+                                dismiss()
+                                model.runControl { player.disconnectCast(stop = false) }
+                            }) { Text(stringResource(R.string.detach)) }
+                        }
                         if (state.castAvailable) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.select_speaker), modifier = Modifier.weight(1f))

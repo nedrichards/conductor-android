@@ -82,3 +82,21 @@ internal fun insertionIds(
             inserted.distinct().size == count && inserted.none(old.toHashSet()::contains)
     }
 }
+
+
+// SDK updates may arrive much faster than the receiver can answer a metadata request.
+internal class MetadataRetries {
+    private data class Attempt(val count: Int, val nextMs: Long)
+    private val attempts = mutableMapOf<Int, Attempt>()
+    fun available(id: Int) = (attempts[id]?.count ?: 0) < 4
+    fun request(id: Int, now: Long): Boolean {
+        val previous = attempts[id]
+        if (!available(id) || now < (previous?.nextMs ?: 0)) return false
+        val count = previous?.count ?: 0
+        attempts[id] = Attempt(count + 1, now + (1_000L shl count))
+        return true
+    }
+    fun received(id: Int) { attempts.remove(id) }
+    fun retain(ids: Set<Int>) { attempts.keys.retainAll(ids) }
+    fun clear() = attempts.clear()
+}

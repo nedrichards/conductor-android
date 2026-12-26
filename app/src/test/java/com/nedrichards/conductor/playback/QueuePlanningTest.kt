@@ -19,6 +19,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QueuePlanningTest {
+    @Test fun missingMetadataBacksOffAndStopsUntilTheQueueChanges() {
+        val retries = MetadataRetries()
+        for (time in listOf(0L, 1000L, 3000L, 7000L)) {
+            assertTrue(retries.request(1, time))
+            assertTrue(!retries.request(1, time + 500))
+        }
+        assertTrue(!retries.request(1, 60_000))
+        assertTrue(retries.request(2, 60_000))
+        retries.retain(setOf(2))
+        assertTrue(retries.request(1, 60_001))
+    }
+
     @Test
     fun queuedControlsStayOnTheirOriginalOutputAndSeeksStayOnTheirOccurrence() = runTest {
         val song = QueueEntry("first", Track("song", "Song"), 10)

@@ -116,6 +116,7 @@ internal class PlaybackEngine(
     private val audio = context.getSystemService(AudioManager::class.java)
     private var session: MediaSession? = null
     private var peer: CastPeer? = null
+    private var connectionDeadline: Job? = null
     private var connecting: CastSession? = null
     private var route = RouteKind.NONE
     private var routeRevision = routeEpochs.incrementAndGet()
@@ -227,6 +228,7 @@ internal class PlaybackEngine(
             discardPeer()
             connecting = session
             route = RouteKind.SUSPENDED
+            awaitConnection(session)
             syncSession()
             publish()
         }
@@ -344,10 +346,22 @@ internal class PlaybackEngine(
         discardPeer()
         connecting = session
         route = RouteKind.CONNECTING
+        awaitConnection(session)
         routeName = session.castDevice?.friendlyName
         issue = null
         syncSession()
         publish()
+    }
+
+    private fun awaitConnection(session: CastSession) {
+        connectionDeadline = scope.launch {
+            delay(20_000)
+            if (connecting !== session || route == RouteKind.CAST) return@launch
+            disconnected()
+            issue = Issue.CAST_CONNECTION_FAILED
+            publish()
+            if (cast?.currentCastSession === session) cast?.endCurrentSession(false)
+        }
     }
 
     private fun attach(session: CastSession) {
@@ -359,6 +373,7 @@ internal class PlaybackEngine(
             if (connected && route == RouteKind.CONNECTING) {
                 if (BuildConfig.DEBUG) Log.d("ConductorCast", "Cast receiver status received")
                 routeRevision = routeEpochs.incrementAndGet()
+                connectionDeadline?.cancel()
                 route = RouteKind.CAST
                 syncSession()
             }
@@ -390,6 +405,7 @@ internal class PlaybackEngine(
     }
 
     private fun discardPeer() {
+        connectionDeadline?.cancel()
         peer?.close()
         peer = null
         routeRevision = routeEpochs.incrementAndGet()
