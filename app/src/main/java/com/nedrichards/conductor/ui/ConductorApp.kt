@@ -100,7 +100,10 @@ private fun SignedInApp(
     initialLibraryChosen: () -> Unit,
 ) {
     val model: ConductorModel = viewModel(key = "music:${account.serverId}:${account.userId}")
-    val state by playback.state.collectAsStateWithLifecycle()
+    val playbackSnapshot = playback.state.collectAsStateWithLifecycle()
+    val state by remember(playbackSnapshot) {
+        derivedStateOf(structuralEqualityPolicy()) { playbackSnapshot.value.copy(positionMs = 0) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val replaceMessage = stringResource(R.string.replace_queue_message)
     val actions = remember(model, library, playlists, playback, replaceMessage) {

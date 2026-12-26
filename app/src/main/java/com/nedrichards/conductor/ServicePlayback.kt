@@ -25,7 +25,7 @@ internal class ServicePlayback(scope: CoroutineScope) : PlaybackController {
     private val engine = MutableStateFlow<PlaybackController?>(null)
 
     override val state = engine.flatMapLatest { it?.state ?: flowOf(PlaybackState()) }
-        .stateIn(scope, SharingStarted.Eagerly, PlaybackState())
+        .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), PlaybackState())
 
     override fun snapshot(): PlaybackState = engine.value?.snapshot() ?: PlaybackState()
 
