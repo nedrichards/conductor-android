@@ -45,10 +45,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -72,8 +68,6 @@ internal class PlaybackEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutations = Mutex()
     private val reportingOwner = reportingOwnerId.takeIf(String::isNotBlank)?.let { castIdentity("install\u0000$it") }
-    private val mutableState = MutableStateFlow(PlaybackState(castAvailable = castAvailable))
-    override val state = mutableState.asStateFlow()
     private val phone = PhonePlayback(context, httpClient, resolver, settings) { requireAccount() }
     private val local get() = phone.player
     private val idle = object : SimpleBasePlayer(context.mainLooper) {
@@ -97,6 +91,20 @@ internal class PlaybackEngine(
     }
     private var session: MediaSession? = null
     private var peer: CastPeer? = null
+    private val presentation = PlaybackPresentation(
+        scope, castAvailable,
+        position = { route ->
+            when (route) {
+                RouteKind.LOCAL -> local.currentPosition
+                RouteKind.CAST -> peer?.client?.approximateStreamPosition
+                else -> null
+            }
+        },
+        fetching = { peer?.hasUnfetchedItems() == true },
+        refresh = { peer?.refresh() },
+        observe = ::observePlayback,
+    )
+    override val state = presentation.state
     private var connectionDeadline: Job? = null
     private var connecting: CastSession? = null
     private var route = RouteKind.NONE
@@ -108,7 +116,7 @@ internal class PlaybackEngine(
 
     private fun showOperation(value: QueueOperation) {
         operation = value
-        mutableState.value = state.value.copy(operation = value)
+        presentation.showOperation(value)
     }
     private val draft = DraftQueue()
     private var phoneWasPlaying = false
@@ -777,7 +785,6 @@ internal class PlaybackEngine(
     }
 
     private var castStartTiming: CastStartTiming? = null
-    private var tickerJob: Job? = null
 
     private fun publish() {
         if (closed) return
@@ -805,48 +812,7 @@ internal class PlaybackEngine(
                 castStartTiming = null
             }
         }
-        mutableState.value = snapshot
-        observePlayback(snapshot)
-        updateTicker(snapshot)
-    }
-
-    private fun updateTicker(snapshot: PlaybackState) {
-        val activePlayback = snapshot.status == PlayStatus.PLAYING || snapshot.status == PlayStatus.BUFFERING
-        val needsTick = (snapshot.route == RouteKind.LOCAL && activePlayback) ||
-            (snapshot.route == RouteKind.CAST && (activePlayback || peer?.hasUnfetchedItems() == true))
-        if (needsTick) {
-            if (tickerJob?.isActive != true) {
-                tickerJob = scope.launch {
-                    mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { visible ->
-                        if (visible) updatePosition()
-                        while (true) {
-                            val fetching = route == RouteKind.CAST && peer?.hasUnfetchedItems() == true
-                            delay(if (visible || fetching) 500L else 15_000L)
-                            if (route == RouteKind.CAST && peer?.hasUnfetchedItems() == true) {
-                                peer?.refresh()
-                            } else {
-                                updatePosition()
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            tickerJob?.cancel()
-            tickerJob = null
-        }
-    }
-
-    private fun updatePosition() {
-        val snapshot = state.value
-        val position = when (snapshot.route) {
-            RouteKind.LOCAL -> local.currentPosition
-            RouteKind.CAST -> peer?.client?.approximateStreamPosition ?: return
-            else -> return
-        }
-        val updated = snapshot.copy(positionMs = position.coerceAtLeast(0))
-        mutableState.value = updated
-        observePlayback(updated)
+        presentation.publish(snapshot)
     }
 
     private fun observePlayback(snapshot: PlaybackState) {
