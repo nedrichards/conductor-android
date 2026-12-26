@@ -9,7 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -58,7 +58,7 @@ internal fun MiniPlayer(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.testTag("mini-player").padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_playing), onClick = open).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
@@ -93,6 +93,7 @@ internal fun QueueScreen(
     actions: MusicActions,
     playlists: PlaylistRepository,
     artwork: ArtworkSlot,
+    listState: LazyListState,
 ) {
     val current = state.current
     val currentAt = state.queue.indexOfFirst { it.id == current?.id }
@@ -103,7 +104,6 @@ internal fun QueueScreen(
     }
     val editable = state.queueEditable && !state.pending &&
         state.route !in listOf(RouteKind.CONNECTING, RouteKind.SUSPENDED)
-    val listState = rememberLazyListState()
     val drag = rememberListReorder(listState, order)
     val clear = stringResource(R.string.clear_upcoming_message)
 

@@ -6,6 +6,9 @@
 package com.nedrichards.conductor.ui
 
 import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -126,6 +129,10 @@ private fun SignedInApp(
         if (castConnectionFailed) snackbar.showSnackbar(castConnectionMessage)
     }
 
+    val queueList = rememberLazyListState()
+    val queueHeaderOffscreen by remember(queueList) {
+        derivedStateOf { queueList.firstVisibleItemIndex > 0 }
+    }
     val nav = rememberNavController()
     val currentEntry by nav.currentBackStackEntryAsState()
     val route = currentEntry?.destination?.route
@@ -178,12 +185,15 @@ private fun SignedInApp(
                 topBar = {
                     TopAppBar(
                         title = {
-                            val outputNeedsLabel = state.route in listOf(RouteKind.CONNECTING, RouteKind.SUSPENDED) ||
-                                state.route in listOf(RouteKind.CAST, RouteKind.LOCAL) &&
-                                state.current == null && state.queue.isEmpty()
-                            Column {
+                            val showOutput = route !in listOf("settings", "about", "now", Destination.QUEUE.path)
+                            val outputAction = if (showOutput) Modifier.testTag("current-output")
+                                .heightIn(min = 48.dp)
+                                .clickable(onClickLabel = stringResource(R.string.choose_audio_output)) {
+                                    model.dialog = DialogState.Output()
+                                } else Modifier
+                            Column(outputAction, verticalArrangement = Arrangement.Center) {
                                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (outputNeedsLabel && route !in listOf("settings", "about")) {
+                                if (showOutput) {
                                     Text(
                                         state.outputLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.labelMedium,
@@ -200,6 +210,11 @@ private fun SignedInApp(
                             }
                         },
                         actions = {
+                            if (currentTab == Destination.SEARCH || currentTab == Destination.PLAYLISTS) {
+                                IconButton(onClick = model::refreshCatalogue, enabled = !model.busy) {
+                                    Icon(Icons.Filled.Refresh, stringResource(R.string.refresh_catalogue))
+                                }
+                            }
                             if (currentTab == Destination.LIBRARY) {
                                 IconButton(onClick = {
                                     librarySearchOpen = !librarySearchOpen
@@ -219,7 +234,7 @@ private fun SignedInApp(
                     )
                 },
                 bottomBar = {
-                    val showMiniPlayer = route != "now" && route != Destination.QUEUE.path &&
+                    val showMiniPlayer = route != "now" && (route != Destination.QUEUE.path || queueHeaderOffscreen) &&
                         (state.current != null || state.queue.isNotEmpty())
                     if (!keyboardVisible && (showMiniPlayer || showNav && !rail)) {
                         Column {
@@ -271,7 +286,7 @@ private fun SignedInApp(
                             )
                         }
                         composable(Destination.PLAYLISTS.path) { PlaylistsScreen(playlists, model, artwork, actions, openItem) }
-                        composable(Destination.QUEUE.path) { QueueScreen(state, playback, model, actions, playlists, artwork) }
+                        composable(Destination.QUEUE.path) { QueueScreen(state, playback, model, actions, playlists, artwork, queueList) }
                         composable("now") {
                             NowPlayingScreen(state, playback, model, actions, artwork) { navigateTab(Destination.QUEUE) }
                         }

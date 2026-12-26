@@ -113,6 +113,12 @@ internal class ConductorModel : ViewModel() {
         mutationIssue = null
     }
 
+    fun refreshCatalogue() {
+        pages.clear()
+        playlistChanged()
+        favouriteChanged()
+    }
+
     fun playlistChanged() { playlistRevision++ }
     fun favouriteChanged() { favouriteRevision++ }
 }

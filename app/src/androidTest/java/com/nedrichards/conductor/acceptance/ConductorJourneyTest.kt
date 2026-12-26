@@ -141,6 +141,7 @@ class ConductorJourneyTest {
         compose.onNodeWithTag("destination-queue").performClick()
         val list = compose.onNodeWithTag("queue-contents")
         list.performScrollToIndex(2)
+        compose.onNodeWithTag("mini-player").assertIsDisplayed()
         dragToBottomEdge(list, "reorder-queue-entry-dragged")
         compose.runOnIdle {
             val queue = receiver.state.value.queue
@@ -356,6 +357,20 @@ class ConductorJourneyTest {
         compose.onNodeWithText(second.title).assertExists()
         compose.runOnIdle { server.playlistEntries.reverse() }
         compose.onNodeWithText(second.title).performClick()
+        compose.runOnIdle { assertEquals(emptyList<String>(), receiver.commands) }
+    }
+
+    @Test
+    fun browseOutputOpensChooserWithoutPlayingAndRefreshReadsNewPlaylists() {
+        val server = FixtureServer(AccountState.SignedIn(fixtureAccount))
+        launch(server)
+        compose.onNodeWithTag("current-output").performClick()
+        compose.onNodeWithTag("choose-output").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithTag("destination-playlists").performClick()
+        compose.runOnIdle { server.playlistEntries.add(PlaylistEntry("new", fixtureTrack)) }
+        compose.onNodeWithContentDescription("Refresh from Jellyfin").performClick()
+        compose.onNodeWithText("Test playlist").assertIsDisplayed()
         compose.runOnIdle { assertEquals(emptyList<String>(), receiver.commands) }
     }
 
