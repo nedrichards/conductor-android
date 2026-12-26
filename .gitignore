@@ -19,6 +19,8 @@ __pycache__/
 .DS_Store
 
 # Local build brief, agent configuration and development notes
+/.aws/
+/.agents/
 /.codex/
 /AGENTS.md
 /BUILD-PROMPT.md

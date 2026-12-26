@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Drop playback commands if the output changes while they wait. A delayed seek also checks which copy of a song is playing.
+- Give the output its own line in the mini-player, show device volume as a percentage and announce seek times to screen readers.
+- Reduce unnecessary updates while scrolling the alphabet in Library.
+
 ## 0.1.0
 
 - Added Jellyfin account setup, music library selection, grouped search and a browsable music catalogue.

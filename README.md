@@ -1,8 +1,12 @@
-# Conductor
+<img align="right" width="88" src="artwork/conductor.svg" alt="">
+
+# Conductor for Android
+
+Conductor is in development. [Build it locally](#build-and-test) or read the [changelog](CHANGELOG.md).
 
 Conductor finds and queues music from Jellyfin on Google Cast speakers, groups and displays. The speaker plays directly from Jellyfin and owns its active queue. You can also explicitly choose **This phone**.
 
-Use the **Search** tab to find songs, albums, artists and playlists together. In **Library**, use the search button to narrow the current list. In Artists and Albums, **Jump to letter** loads that letter from Jellyfin and **All titles** returns to the full list.
+Use the **Search** tab to find songs, albums, artists and playlists together. In **Library**, use the search button to narrow the current list. In Artists and Albums, drag along the alphabet to jump through the catalogue. Scroll in either direction to see neighbouring titles.
 
 ## Connect to Jellyfin
 
@@ -14,13 +18,13 @@ For HTTP, credentials and streams can be observed on the network. Casting requir
 
 ## Build and test
 
-Install JDK 21, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME`, or set the Android SDK path in an ignored `local.properties`.
+Install JDK 25, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME`, or set the Android SDK path in an ignored `local.properties`.
 
 ```bash
 sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'platform-tools'
 ./gradlew --version
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-./gradlew :app:assembleRelease
+./gradlew :app:assembleRelease -Pconductor.debugSignRelease=false
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
@@ -46,8 +50,10 @@ Use `adb install -r` for an update with the same package ID and signing certific
 
 When Android Studio and the command-line SDK use different Android user directories, set `ANDROID_USER_HOME` to the directory containing the original `debug.keystore` when building a test update. Use `./gradlew :app:signingReport` to confirm which certificate signs each variant.
 
+## Contributing
+
+Read the [implementation decisions](docs/DECISIONS.md) and [contribution guide](CONTRIBUTING.md). Please [report security issues privately](SECURITY.md).
+
 ## Licence
 
 Original Conductor code and artwork use GPLv3-only with a Section 7 exception for the specified Google Cast client libraries. APK sharing requires confirming Google’s redistribution terms and fulfilling the corresponding-source and Jellyfin SDK obligations. [GPLv3](COPYING) · [Cast linking exception](licenses/AdditionRef-Conductor-Cast-Exception.txt) · [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-See the [implementation decisions](docs/DECISIONS.md) for how playback, networking and Jellyfin compatibility work.
