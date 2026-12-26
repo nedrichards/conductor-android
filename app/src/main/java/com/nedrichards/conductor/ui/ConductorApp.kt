@@ -106,8 +106,9 @@ private fun SignedInApp(
     }
     val snackbar = remember { SnackbarHostState() }
     val replaceMessage = stringResource(R.string.replace_queue_message)
-    val actions = remember(model, library, playlists, playback, replaceMessage) {
-        MusicActions(model, library, playlists, playback, replaceMessage)
+    val consent = stringResource(R.string.cast_consent_help)
+    val actions = remember(model, library, playlists, playback, replaceMessage, accounts, consent) {
+        MusicActions(model, library, playlists, playback, replaceMessage, accounts, consent)
     }
 
     val feedbackLabel = model.mutationIssue?.label() ?: model.feedback

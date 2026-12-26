@@ -337,6 +337,9 @@ class ConductorJourneyTest {
         compose.onNodeWithTag("choose-output").assertIsDisplayed()
         compose.runOnIdle { assertEquals(emptyList<String>(), receiver.commands) }
         compose.onNodeWithText("Play on Fixture speaker").performClick()
+        compose.onNodeWithText("Allow casting").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<String>(), receiver.commands) }
+        compose.onNodeWithText("Allow casting").performClick()
         compose.runOnIdle { assertEquals(listOf("play"), receiver.commands) }
     }
 

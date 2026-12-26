@@ -258,7 +258,7 @@ internal class PlaybackEngine(
             account.state.collect {
                 val updated = currentAccount()
                 val previous = observedAccount
-                if (updated?.castUrl != previous?.castUrl || updated?.allowCastToken != previous?.allowCastToken ||
+                if (updated?.castUrl != previous?.castUrl || (previous?.allowCastToken == true && updated?.allowCastToken != true) ||
                     updated?.allowHttp != previous?.allowHttp || updated?.serverUrl != previous?.serverUrl
                 ) {
                     routeRevision = routeEpochs.incrementAndGet()

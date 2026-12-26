@@ -190,7 +190,10 @@ internal fun QueueScreen(
             val options = buildList {
                 if (editable) {
                     if (state.route == RouteKind.CAST || state.route == RouteKind.LOCAL) {
-                        add(MenuAction(R.string.jump) { model.runControl { player.jump(entry.id) } })
+                        add(MenuAction(R.string.jump) { model.runControl {
+                            if (entry.receiverId == null) actions.withCastConsent(state) { player.jump(entry.id) }
+                            else player.jump(entry.id)
+                        } })
                     }
                     if (index > 0) add(MenuAction(R.string.move_up) { move(index - 1) })
                     if (index < upcoming.lastIndex) add(MenuAction(R.string.move_down) { move(index + 1) })
