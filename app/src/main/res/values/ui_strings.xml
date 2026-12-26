@@ -59,7 +59,6 @@
     <string name="remove_playlist_item">Remove from playlist</string>
     <string name="read_only">Read-only playlist</string>
     <string name="no_editable_playlists">No editable playlists yet.</string>
-    <string name="read_only_playlists_hidden">Read-only playlists are hidden.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="move_top">Move to top</string>

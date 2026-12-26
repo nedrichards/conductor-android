@@ -74,7 +74,9 @@ internal fun MusicDialogs(
         }
         is DialogState.AddToPlaylist -> {
             val page = rememberPaged(dialog) { playlists.playlists(it) }
-            val ids = dialog.tracks.map(Track::id)
+            val ids = remember(dialog) { dialog.tracks.map(Track::id) }
+            val denied = remember(dialog) { mutableStateMapOf<String, Boolean>() }
+            var checking by remember(dialog) { mutableStateOf<String?>(null) }
             AlertDialog(
                 onDismissRequest = ::dismiss,
                 title = { Text(stringResource(R.string.add_to_playlist)) },
@@ -83,16 +85,32 @@ internal fun MusicDialogs(
                         items(page.items, key = MusicItem::id) { playlist ->
                             ListItem(
                                 headlineContent = { Text(playlist.title) },
-                                modifier = Modifier.clickable {
-                                    model.run(R.string.playlist_added) {
+                                supportingContent = if (playlist.id in denied) {
+                                    { Text(stringResource(R.string.read_only)) }
+                                } else null,
+                                trailingContent = if (checking == playlist.id) {
+                                    { CircularProgressIndicator(Modifier.size(24.dp)) }
+                                } else null,
+                                modifier = Modifier.clickable(enabled = !model.busy && playlist.id !in denied) {
+                                    model.run {
+                                        checking = playlist.id
                                         val allowed = try {
                                             playlists.canEdit(playlist)
-                                        } finally {
+                                        } catch (error: ConductorException) {
                                             if (model.dialog === dialog) dismiss()
+                                            throw error
+                                        } finally {
+                                            checking = null
                                         }
-                                        if (!allowed) throw ConductorException(Issue.FORBIDDEN)
+                                        if (model.dialog !== dialog) return@run
+                                        if (!allowed) {
+                                            denied[playlist.id] = true
+                                            return@run
+                                        }
+                                        dismiss()
                                         try {
                                             playlists.add(playlist.id, ids)
+                                            model.feedback = R.string.playlist_added
                                         } finally {
                                             model.playlistChanged()
                                         }
@@ -114,7 +132,7 @@ internal fun MusicDialogs(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !model.busy, onClick = {
                         model.dialog = DialogState.Name(R.string.create_and_add, R.string.playlist_created) { name ->
                             playlists.create(name, ids)
                             model.playlistChanged()
