@@ -39,7 +39,6 @@ import com.nedrichards.conductor.domain.Issue
 import com.nedrichards.conductor.domain.PlayStatus
 import com.nedrichards.conductor.domain.PlaybackController
 import com.nedrichards.conductor.domain.PlaybackFormat
-import com.nedrichards.conductor.domain.PlaybackReport
 import com.nedrichards.conductor.domain.PlaybackReporter
 import com.nedrichards.conductor.domain.PlaybackState
 import com.nedrichards.conductor.domain.QueueEntry
@@ -59,7 +58,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,7 +76,7 @@ private val routeEpochs = AtomicLong()
 internal class PlaybackEngine(
     private val context: Context,
     private val resolver: StreamResolver,
-    private val reporter: PlaybackReporter,
+    reporter: PlaybackReporter,
     private val settings: SettingsRepository,
     private val account: AccountRepository,
     private val castAvailable: Boolean,
@@ -144,10 +142,7 @@ internal class PlaybackEngine(
     private var resume: Remaining? = null
     private var observedAccount = currentAccount()
     private var observedScope = observedAccount?.castScope()
-    private val reports = Channel<Pair<String, PlaybackReport>>(capacity = 64)
-    private val reporting = PlaybackReports(android.os.SystemClock::elapsedRealtime) { event ->
-        observedScope?.let { reports.trySend(it to event) }
-    }
+    private val reporting = PlaybackReporting(scope, reporter, reportingOwner, SystemClock::elapsedRealtime)
     private var closed = false
 
     private class LocalMedia(val entry: QueueEntry, val source: MediaSource, val report: ReportMedia)
@@ -250,18 +245,6 @@ internal class PlaybackEngine(
         cast?.addSessionManagerListener(castListener)
         cast?.currentCastSession?.takeIf { it.isConnected }?.let(::attach)
         scope.launch {
-            for ((accountScope, event) in reports) {
-                if (accountScope != observedScope) continue
-                try {
-                    reporter.report(event)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Server reporting can fail independently of playback.
-                }
-            }
-        }
-        scope.launch {
             account.state.collect {
                 val updated = currentAccount()
                 val previous = observedAccount
@@ -328,7 +311,7 @@ internal class PlaybackEngine(
         remote?.removeListener(playerListener)
         local.removeListener(playerListener)
         scope.cancel()
-        reports.close()
+        reporting.close()
         remote?.release()
         local.release()
         idle.release()
@@ -1243,32 +1226,16 @@ internal class PlaybackEngine(
     }
 
     private fun observePlayback(snapshot: PlaybackState) {
-        val owner = observedAccount
+        val owner = observedAccount ?: return
         val active = currentAccount()
-        if (owner == null || active?.serverId != owner.serverId || active.userId != owner.userId) return
-        val entry = snapshot.current?.takeIf {
-            it.track.id.isNotBlank() && (it.track.serverId == null || it.track.serverId == owner.serverId)
-        }
-        val playbackRoute = when (snapshot.route) {
-            RouteKind.LOCAL -> StreamRoute.LOCAL
-            RouteKind.CAST -> StreamRoute.CAST
-            else -> null
-        }
-        val castObservation = if (playbackRoute == StreamRoute.CAST) entry?.receiverId?.let { id ->
-            peer?.mediaById?.get(id)?.observe(id, owner, observedScope)
-        } else {
-            null
-        }
-        val canReportCast = reportingOwner != null && castObservation?.reportingOwner == reportingOwner
-        val reportable = entry?.takeIf { playbackRoute != StreamRoute.CAST || canReportCast }
-        val media = when (playbackRoute) {
-            StreamRoute.LOCAL -> reportable?.let { phoneMedia[it.id]?.report }
-            StreamRoute.CAST -> castObservation?.reportMedia
-            null -> null
-        }
-        reporting.update(
-            reportable, playbackRoute, snapshot.status, snapshot.positionMs, media,
-            castReconnecting = snapshot.route == RouteKind.SUSPENDED || snapshot.route == RouteKind.CONNECTING,
+        if (active?.serverId != owner.serverId || active.userId != owner.userId) return
+        val entry = snapshot.current
+        reporting.observe(
+            snapshot, owner.serverId,
+            localMedia = entry?.let { phoneMedia[it.id]?.report },
+            castObservation = entry?.receiverId?.let { id ->
+                peer?.mediaById?.get(id)?.observe(id, owner, observedScope)
+            },
         )
     }
 
