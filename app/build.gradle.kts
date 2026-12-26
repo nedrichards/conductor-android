@@ -102,6 +102,7 @@ androidComponents.onVariants { variant ->
 }
 
 dependencies {
+    constraints { implementation("com.google.guava:guava:33.8.0-android") }
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.fragment)

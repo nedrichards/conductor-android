@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Update Guava for Android and pin patched build and lint dependencies.
 
 - Check the song order again before playing a selected row and warn when only part of a playlist addition succeeds.
 - Clear recent searches when changing accounts. Show when another action is still in progress.

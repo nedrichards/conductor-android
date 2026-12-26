@@ -32,7 +32,7 @@ The following projects use Apache 2.0 for their listed runtime libraries. The li
 | OkHttp and Okio | Square and contributors. [OkHttp source](https://github.com/square/okhttp) · [Okio source](https://github.com/square/okio) |
 | Coil | Coil contributors. [Source](https://github.com/coil-kt/coil) |
 | Kotlin Logging | Ohad Shai and contributors. [Source](https://github.com/oshai/kotlin-logging) |
-| Guava and JSR-330 API | Google and contributors. [Guava](https://github.com/google/guava) · [JSR-330](https://github.com/javax-inject/javax-inject) |
+| Guava 33.8.0-android and JSR-330 API | Google and contributors. [Guava](https://github.com/google/guava) · [JSR-330](https://github.com/javax-inject/javax-inject) |
 | JSpecify | JSpecify contributors. [Source](https://github.com/jspecify/jspecify) |
 | Accompanist | Google and contributors. [Source](https://github.com/google/accompanist) |
 | Android Data Transport and Firebase encoders | Google and contributors. [Source](https://github.com/firebase/firebase-android-sdk) |
