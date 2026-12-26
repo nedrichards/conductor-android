@@ -8,6 +8,7 @@
 - Allow disconnecting during Cast setup, time out stalled connections and limit retries for missing queue details.
 - Reduce background playback updates and shuffle upcoming phone tracks in a batch.
 - Load playlist permissions on demand and reuse recently downloaded catalogue pages.
+- Support a registered Conductor Cast receiver through the optional `conductor.castReceiverId` build setting.
 - Drop playback commands if the output changes while they wait. A delayed seek also checks which copy of a song is playing.
 - Give the output its own line in the mini-player, show device volume as a percentage and announce seek times to screen readers.
 - Reduce unnecessary updates while scrolling the alphabet in Library.

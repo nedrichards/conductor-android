@@ -36,6 +36,11 @@ class ConductorApplication : Application() {
             runCatching {
                 Cast.getSingletonInstance(this).initialize(
                     CastParams.Builder()
+                        .apply {
+                            if (BuildConfig.CAST_RECEIVER_ID.isNotEmpty()) {
+                                setReceiverApplicationId(BuildConfig.CAST_RECEIVER_ID)
+                            }
+                        }
                         .setRemoteToLocalEnabled(false)
                         .setShowSystemOutputSwitcherOnCastButtonClick(false)
                         .build(),

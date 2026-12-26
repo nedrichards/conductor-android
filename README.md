@@ -32,6 +32,12 @@ Run the last command with an Android device or emulator connected. To check Cast
 
 The optional read-only Jellyfin probe runs against an explicitly configured test account. [Jellyfin smoke probe](docs/JELLYFIN-SMOKE.md)
 
+### Cast display name
+
+The shared Media3 receiver can appear as **ExoPlayer**. To show **Conductor** when the receiver loads, [register a Styled Media Receiver](https://developers.google.com/cast/docs/registration) named Conductor with audio-only support. Set `conductor.castReceiverId` in the ignored `local.properties` to its eight-character application ID and rebuild. You can also pass `-Pconductor.castReceiverId=YOUR_ID` to Gradle.
+
+Use the same ID on phones that need to share a session. Unpublished receivers require registered test devices. Leave the setting unset to keep using the shared receiver.
+
 ## Install for development
 
 Debug builds install as **Conductor Dev** (`com.nedrichards.conductor.dev`) and use a `-dev` version suffix. Release builds install as **Conductor** (`com.nedrichards.conductor`). Each has its own app data.

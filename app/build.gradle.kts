@@ -21,6 +21,11 @@ val localProperties = Properties().apply {
 }
 val debugSignRelease = (providers.gradleProperty("conductor.debugSignRelease").orNull
     ?: localProperties.getProperty("conductor.debugSignRelease")).equals("true", ignoreCase = true)
+val castReceiverId = (providers.gradleProperty("conductor.castReceiverId").orNull
+    ?: localProperties.getProperty("conductor.castReceiverId", "")).trim().uppercase()
+require(castReceiverId.isEmpty() || castReceiverId.matches(Regex("[0-9A-F]{8}"))) {
+    "conductor.castReceiverId must be an eight-digit hexadecimal Cast application ID"
+}
 
 android {
     namespace = "com.nedrichards.conductor"
@@ -33,6 +38,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "CAST_RECEIVER_ID", "\"$castReceiverId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
