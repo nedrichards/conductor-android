@@ -18,7 +18,7 @@ For HTTP, credentials and streams can be observed on the network. Casting requir
 
 ## Build and test
 
-Install JDK 25, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME`, or set the Android SDK path in an ignored `local.properties`.
+Install JDK 25, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Point `JAVA_HOME` to JDK 25 and set `ANDROID_HOME` or configure the SDK path in an ignored `local.properties`. The Gradle daemon and CI use JDK 25. The app pins Java source and target compatibility and the Kotlin JVM target to 17.
 
 ```bash
 sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'platform-tools'
