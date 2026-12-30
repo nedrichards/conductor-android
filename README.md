@@ -18,17 +18,19 @@ For HTTP, credentials and streams can be observed on the network. Casting requir
 
 ## Build and test
 
-Install JDK 25, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Point `JAVA_HOME` to JDK 25 and set `ANDROID_HOME` or configure the SDK path in an ignored `local.properties`. The Gradle daemon and CI use JDK 25. The app pins Java source and target compatibility and the Kotlin JVM target to 17.
+Install JDK 25, Android SDK platform 37.1, Build Tools 36.0.0 and platform-tools. Point `JAVA_HOME` to JDK 25 and set `ANDROID_HOME` or configure the SDK path in an ignored `local.properties`. The Gradle daemon, app toolchain and CI use JDK 25. The app pins Java source and target compatibility and the Kotlin JVM target to 17.
 
 ```bash
 sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'platform-tools'
 ./gradlew --version
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease
 ./gradlew :app:assembleRelease -Pconductor.debugSignRelease=false
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Run the last command with an Android device or emulator connected. To check Cast on hardware, play a track on a speaker or display, try pause and resume, then reconnect and check that the receiver queue is preserved.
+Run the last command with an Android device or emulator connected. GitHub Actions runs the instrumentation suite on an API 36 Google Play emulator. To check Cast on hardware, play a track on a speaker or display, try pause and resume, then reconnect and check that the receiver queue is preserved.
+
+Add `--configuration-cache` to opt in for local builds, lint and connected tests. Gradle can reuse the cached configuration when you repeat the same command.
 
 The optional read-only Jellyfin probe runs against an explicitly configured test account. [Jellyfin smoke probe](docs/JELLYFIN-SMOKE.md)
 

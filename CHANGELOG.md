@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pin the Android CI actions and Gradle distribution checksum, and run release lint and emulator tests in CI.
 - Cancel a move if the queue changes while it waits. Cancel Clear upcoming if the queue or current track changes.
 - Discard queued playback reports when switching accounts.
 - Choose an output from the title bar and keep playback controls visible while scrolling Queue.
